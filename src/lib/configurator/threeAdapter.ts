@@ -206,7 +206,7 @@ function materialKey(role: AxFaceRole): string {
     case "led":
       return "led";
     case "ledProfile":
-      return "metal";
+      return "ledProfile";
     case "shadow":
       return "skip";
     default:
@@ -944,6 +944,16 @@ export function buildThreeKitchen(
       emissiveIntensity: led.emissiveIntensity,
       transparent: true,
       opacity: config.lighting.diffuser === "frosted" ? 0.95 : 0.72,
+    },
+    {
+      key: "ledProfile",
+      color: "#c9cdd0",
+      roughness: 0.32,
+      metalness: 0.9,
+      pattern: "metal",
+      clearcoat: 0.1,
+      clearcoatRoughness: 0.4,
+      envMapIntensity: 1.3,
     },
   ];
 

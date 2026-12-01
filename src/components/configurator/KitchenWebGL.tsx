@@ -302,6 +302,10 @@ function Scene({
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const { camera } = useThree();
   const lightTarget = useMemo(() => new THREE.Object3D(), []);
+  const ledTargets = useMemo(
+    () => data.lights.map(() => new THREE.Object3D()),
+    [data.lights],
+  );
   const selected = data.modules.find((module) => module.id === selectedId);
   const shadowSize =
     quality === "high" ? 2048 : quality === "balanced" ? 1024 : 512;
@@ -550,18 +554,32 @@ function Scene({
             );
           }),
         )}
-        {data.lights.map((light, index) => (
-          <pointLight
-            key={`led-${index}`}
-            position={[light.x, light.y, light.z]}
-            color={light.color}
-            intensity={
-              light.intensity * (quality === "performance" ? 0.7 : 1)
-            }
-            distance={light.distance}
-            decay={2}
-          />
-        ))}
+        {data.lights.map((light, index) => {
+          const target = ledTargets[index];
+          if (!target) return null;
+          return (
+            <group key={`led-${index}`}>
+              <primitive
+                object={target}
+                position={[light.x, light.y, light.z - 45]}
+              />
+              <spotLight
+                position={[light.x, light.y, light.z]}
+                color={light.color}
+                intensity={
+                  light.intensity *
+                  (quality === "performance" ? 0.7 : 1) *
+                  2.2
+                }
+                angle={0.95}
+                penumbra={0.6}
+                distance={light.distance}
+                decay={2}
+                target={target}
+              />
+            </group>
+          );
+        })}
       </group>
 
       {/* Мягкая контактная тень у пола: убирает эффект «парящей» кухни. */}

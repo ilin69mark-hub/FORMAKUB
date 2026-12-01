@@ -1,0 +1,159 @@
+import { ledColorHex } from "@/content/lighting";
+import type { KitchenLightingConfig } from "./types";
+
+/**
+ * Визуальная модель подсветки: цвет, яркость, положение профиля и
+ * распределение света по фартуку/столешнице.
+ *
+ * Расчёт мощности/PSU остаётся в lighting.ts. Рассеиватель влияет только на
+ * цену: «прозрачный» и «матовый» рисуются одинаково — как матовый.
+ */
+export interface LedVisual {
+  color: string;
+  /** Относительная яркость от мощности ленты (4.8…19.2 Вт/м → 0.5…2). */
+  powerFactor: number;
+  /**
+   * Положение профиля от стены: 0 — в углу стены и дна,
+   * 0.5 — середина глубины шкафа.
+   */
+  depthFactor: number;
+  /** Выступ профиля ниже дна шкафа, см (0 — врезной заподлицо). */
+  protrudeCm: number;
+  /** Высота видимой полосы профиля, см. */
+  stripHeightCm: number;
+  /** Видимость полосы в 2D: накладной — 1, врезной — 0.55, угловой — 0.15. */
+  edgeOpacity: number;
+  /** Смещение полосы вниз от дна шкафа в 2D, см. */
+  offsetCm: number;
+  /** Толщина core-линии в 2D, см. */
+  coreWidth: number;
+  coreOpacity: number;
+  /** Ширина/прозрачность ореола в 2D. */
+  glowWidth: number;
+  glowOpacity: number;
+  /** Свет точечных источников в 3D. */
+  lightIntensity: number;
+  lightDistance: number;
+  /** Emissive-материал полосы в WebGL. */
+  emissiveIntensity: number;
+  /** Прозрачность засветки фартука. */
+  wallWashOpacity: number;
+  /** Доля высоты фартука, на которую уходит засветка (0.4…1). */
+  wallWashSpread: number;
+  /** Прозрачность пятна на столешнице. */
+  counterWashOpacity: number;
+  /** Ширина пятна на столешнице от профиля в сторону комнаты, см. */
+  counterWashWidthCm: number;
+}
+
+const DEFAULT_LIGHTING: KitchenLightingConfig = {
+  voltage: 24,
+  powerPerMeter: 9.6,
+  colorTemp: 3000,
+  profile: "surface",
+  diffuser: "frosted",
+  control: "switch",
+};
+
+interface ProfileSpec {
+  depthFactor: number;
+  protrudeCm: number;
+  edgeOpacity: number;
+  wallFactor: number;
+  wallSpread: number;
+  counterFactor: number;
+  counterWidthCm: number;
+  lightFactor: number;
+}
+
+const PROFILE_SPECS: Record<KitchenLightingConfig["profile"], ProfileSpec> = {
+  /*
+   * Накладной: профиль на середине глубины дна, выступает вниз на 11 мм —
+   * полоса видна снизу/с фасада, источник света — там же.
+   * Свет идёт вниз и наружу, фартук подсвечен умеренно.
+   */
+  surface: {
+    depthFactor: 0.5,
+    protrudeCm: 1.1,
+    edgeOpacity: 1,
+    wallFactor: 1,
+    wallSpread: 0.62,
+    counterFactor: 1,
+    counterWidthCm: 46,
+    lightFactor: 1,
+  },
+  /*
+   * Врезной: тот же середины глубины, но заподлицо с дном. Корпус шкафа
+   * ограничивает боковое рассеивание: фартук слабее, пятно уже и ярче.
+   */
+  recessed: {
+    depthFactor: 0.5,
+    protrudeCm: 0.12,
+    edgeOpacity: 0.55,
+    wallFactor: 0.45,
+    wallSpread: 0.36,
+    counterFactor: 1.25,
+    counterWidthCm: 30,
+    lightFactor: 1.1,
+  },
+  /*
+   * Угловой: Г-профиль в углу стены и дна. Основной поток — на фартук,
+   * пятно на столешнице прижато к стене.
+   */
+  corner: {
+    depthFactor: 0.03,
+    protrudeCm: 0.5,
+    edgeOpacity: 0.15,
+    wallFactor: 1.6,
+    wallSpread: 1,
+    counterFactor: 1.05,
+    counterWidthCm: 24,
+    lightFactor: 1.25,
+  },
+};
+
+const clamp = (value: number, min: number, max: number) =>
+  Math.min(max, Math.max(min, value));
+
+export function ledVisual(
+  lighting: KitchenLightingConfig | undefined,
+): LedVisual {
+  const value = lighting ?? DEFAULT_LIGHTING;
+  const powerFactor = clamp(value.powerPerMeter / 9.6, 0.5, 2);
+  const spec = PROFILE_SPECS[value.profile] ?? PROFILE_SPECS.surface;
+
+  return {
+    color: ledColorHex(value.colorTemp),
+    powerFactor,
+    depthFactor: spec.depthFactor,
+    protrudeCm: spec.protrudeCm,
+    stripHeightCm: Math.max(0.2, spec.protrudeCm),
+    edgeOpacity: spec.edgeOpacity,
+    offsetCm: spec.protrudeCm,
+    coreWidth: 1.5 * (0.75 + 0.25 * powerFactor),
+    coreOpacity: 0.8,
+    glowWidth: 5.2 * Math.sqrt(powerFactor),
+    glowOpacity: 0.3 * Math.min(1.6, powerFactor),
+    /*
+     * Мир 3D-схемы задан в сантиметрах. Три трактует intensity точечного
+     * света как канделы для метровых единиц, поэтому 60 кд на 17 см давали
+     * ~2000 лк и выжигали стену/столешницу в белый. 0.12 — это ~4 лк
+     * на 17 см: мягкое пятно, которое не клипует.
+     */
+    lightIntensity: 0.12 * powerFactor * spec.lightFactor,
+    lightDistance: 120,
+    emissiveIntensity: 4 * powerFactor,
+    wallWashOpacity: clamp(
+      0.34 * powerFactor * spec.wallFactor,
+      0,
+      0.82,
+    ),
+    wallWashSpread: spec.wallSpread,
+    counterWashOpacity: clamp(
+      0.18 * powerFactor * spec.counterFactor,
+      0,
+      0.6,
+    ),
+    counterWashWidthCm: spec.counterWidthCm,
+  };
+}
