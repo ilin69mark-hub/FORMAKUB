@@ -4,19 +4,31 @@ import { isCornerType } from "./cornerPlan";
 import {
   FACADE_DRAWER_GAP_CM,
   FACADE_EDGE_GAP_CM,
+  FACADE_NEIGHBOR_GAP_CM,
   HOB_OVEN_FRONT_HEIGHT_CM,
   HOB_OVEN_VENT_GAP_CM,
   facadeStack,
   kitchenFacadeField,
 } from "./facade-geometry";
-import { KITCHEN_BACK_PANEL_THICKNESS_CM, kitchenLowerTotalHeightCm } from "./geometry";import {
+import { KITCHEN_BACK_PANEL_THICKNESS_CM, kitchenLowerTotalHeightCm } from "./geometry";
+import { isFacadeOnlyAppliance } from "./appliances";import {
+  isFullHeightModule,
   kitchenRowLayout,
   kitchenSideRowLayout,
   upperRowLayout,
   upperSideRowLayout,
+  upperTallNeighbors,
 } from "./kitchenLayout";
 import { sinkGeometry, sinkLayout, sinkRowContext } from "./sink";
-import { pannalLayout, pannalLowerFill, pannalLowerType } from "./pannal";
+import {
+  cornerSinkCutoutRect,
+  resolveCornerSink,
+} from "./corner-sink";
+import {
+  pannalLayout,
+  pannalLowerFill,
+  pannalLowerType,
+} from "./pannal";
 import { moduleHandle, ovenDrawerHandle } from "./hardware";
 import {
   HANDLE_EDGE_OFFSET_CM,
@@ -26,8 +38,9 @@ import {
   upperDoorAnchor,
 } from "./handle-placement";
 import { computeSupports } from "./supports";
-import { ledVisual } from "./lighting-visual";
-import type { KitchenConfig, KitchenModule, KitchenModuleType, KitchenOrientation } from "./types";
+import { ledProfile3d, ledVisual } from "./lighting-visual";
+import type { KitchenConfig, KitchenMaterialLevel, KitchenModule, KitchenModuleType, KitchenOrientation } from "./types";
+import { kitchenCeilingHeightCm, mezzanineGeometry } from "./mezzanine";
 import {
   findTileColor,
   findTileFormat,
@@ -35,6 +48,13 @@ import {
   tileGapCm,
   tilePatternGeometry,
 } from "./tile";
+
+/**
+ * Насколько тёмная полоса шва вынесена вперёд от лицевой плоскости фасада.
+ * 0,1 см — минимум, при котором на косом угле полосу не перекрывают торцы
+ * и фаска створок; 0,01 см давало пунктир.
+ */
+const REVEAL_FRONT_OFFSET_CM = 0.1;
 
 /**
  * Перспективное представление угловой кухни (камера на уровне глаз).
@@ -82,6 +102,7 @@ export type AxFaceRole =
   | "bodyEdgeBand"
   | "facade"
   | "reveal"
+  | "applianceGap"
   | "panel"
   | "edge"
   | "edgeBand"
@@ -115,8 +136,8 @@ interface PanelRect {
   handleAlign?: "left" | "right" | "center";
   /** Кромка ручки для не-верхних створок (например, верхний шкаф пенала). */
   handleEdge?: "top" | "bottom";
-  /** Накладка поверх базового фасада (верхний шкаф над техникой). */
-  overlay?: boolean;
+  /** Панель из базового поля модуля (не отдельный фронт техники). */
+  base?: boolean;
 }
 
 export interface AxFace {
@@ -130,6 +151,11 @@ export interface AxFace {
   role: AxFaceRole;
   /** Модуль-владелец (для подсветки/тестов); нет у стен/столешницы. */
   moduleId?: string;
+  /**
+   * Уровень материалов грани, если он отличается от уровня модуля.
+   * Антресоль использует отдельный уровень `mezzanine`.
+   */
+  materialLevel?: KitchenMaterialLevel;
   /** Глубина вдоль направления взгляда: больше — ближе к наблюдателю. */
   depth: number;
   /** Порядок внутри одной глубины (фасад → панели → ручки). */
@@ -150,6 +176,46 @@ export interface AxFace {
   excludeFromBBox?: boolean;
   /** Ось градиента светового пятна на столешнице: вдоль x или y. */
   washAxis?: "x" | "y";
+  /** Положение пика пятна на столешнице: 0 — стена, 1 — передняя кромка. */
+  washPeak?: number;
+  /** Прямоугольный вырез в грани (мойка): засветка внутри не рисуется. */
+  hole?: AxBBox;
+  /**
+   * Дополнительный вынос грани вдоль её нормали (см) — только для WebGL.
+   * Используется тёмной подложкой: в 2D/Canvas она лежит на корпусе, а в
+   * WebGL поднимается к лицевой плоскости фасада, чтобы зазор читался тёмным.
+   */
+  frontOffsetCm?: number;
+  /** Нога фасада: main (+y) или side (+x). Только у панелей фасада. */
+  leg?: AxLeg;
+  /**
+   * Участки торцов, которые смотрят в зазор к соседнему фасаду:
+   * side 0..3 — верх/право/низ/лево по порядку вершин панели,
+   * from/to — расстояние вдоль ребра в см. Только для WebGL: там торец
+   * затемняется ровно на общей длине с соседом, а открытые кромки остаются
+   * в цвете фасада.
+   */
+  gapEdges?: Array<{ side: number; from: number; to: number }>;
+  /**
+   * Явная линия screen-space маски шва (3D-концы). Нужна для неосевых
+   * швов (диагональ угла), где осевая эвристика threeAdapter даёт сдвиг.
+   */
+  gapLine?: { a: Vec3; b: Vec3 };
+}
+
+/** Один непрерывный прогон LED-профиля в координатах модели. */
+export interface AxLedRun {
+  id: string;
+  moduleId: string;
+  leg: AxLeg | "corner";
+  axis: "x" | "y";
+  start: number;
+  end: number;
+  /** Глубина монтажа от стены, см. */
+  mount: number;
+  /** Нижняя плоскость верхнего шкафа, см. */
+  z: number;
+  profile: KitchenConfig["lighting"]["profile"];
 }
 
 /** Кадр сцены: габарит + размерные линии + отступ (общий для canvas/SVG). */
@@ -256,6 +322,8 @@ export interface AxScene {
   modules: AxHitModule[];
   dimensions: AxDimension[];
   countertopRects: AxCountertopRect[];
+  /** Прогоны LED-подсветки (3D-свет и геометрия профиля). */
+  ledRuns: AxLedRun[];
   /** Габарит геометрии без размерных линий (для проверок и компоновки). */
   geometryBBox: AxBBox;
   bbox: AxBBox;
@@ -352,7 +420,6 @@ export const AX_DEFAULT_PERSPECTIVE: AxonometricView = {
 export const LEG_FRONT_INSET_CM = 5;
 /** Толщина цокольной планки, см. */
 export const PLINTH_THICKNESS_CM = 1.6;
-
 function clampValue(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
@@ -701,6 +768,49 @@ function quad(
   return addFace(context, [a, b, c, d], role, order, moduleId, tone);
 }
 
+/** Нормаль полигона по первым трём вершинам. */
+function polygonNormal(points: Vec3[]): Vec3 {
+  const [a, b, c] = points;
+  const ux = b.x - a.x;
+  const uy = b.y - a.y;
+  const uz = b.z - a.z;
+  const vx = c.x - a.x;
+  const vy = c.y - a.y;
+  const vz = c.z - a.z;
+  const nx = uy * vz - uz * vy;
+  const ny = uz * vx - ux * vz;
+  const nz = ux * vy - uy * vx;
+  const length = Math.hypot(nx, ny, nz) || 1;
+  return { x: nx / length, y: ny / length, z: nz / length };
+}
+
+/**
+ * Добавляет грань с заданным внешним направлением: если порядок точек даёт
+ * противоположную нормаль, он разворачивается. Нужно для объёмного
+ * LED-профиля, где грани смотрят вниз/в стену, а не только «к камере».
+ */
+function addOrientedFace(
+  context: BuildContext,
+  points: Vec3[],
+  desiredNormal: Vec3,
+  role: AxFaceRole,
+  order: number,
+  moduleId?: string,
+): AxFace {
+  const normal = polygonNormal(points);
+  const dot =
+    normal.x * desiredNormal.x +
+    normal.y * desiredNormal.y +
+    normal.z * desiredNormal.z;
+  return addFace(
+    context,
+    dot >= 0 ? points : points.slice().reverse(),
+    role,
+    order,
+    moduleId,
+  );
+}
+
 function addBoxFaces(
   context: BuildContext,
   box: AxModelBox,
@@ -736,6 +846,98 @@ function boxCenter(box: AxModelBox): Vec3 {
     y: (box.y0 + box.y1) / 2,
     z: (box.z0 + box.z1) / 2,
   };
+}
+
+/** Сколько граней даёт одна круглая опора (ствол + обечайка площадки + торец). */
+export const SUPPORT_LEG_SEGMENTS = 12;
+export const SUPPORT_LEG_FACES =
+  SUPPORT_LEG_SEGMENTS * 2 + 1; /* ствол 12 + площадка 12 + верхний торец */
+/** Радиус ствола и площадки, см. */
+export const SUPPORT_LEG_RADIUS_CM = 2.2;
+export const SUPPORT_LEG_PLATE_RADIUS_CM = 2.5;
+/** Зазор между ножкой и задней плоскостью цоколя, см. */
+export const SUPPORT_LEG_PLINTH_CLEARANCE_CM = 0.3;
+
+/**
+ * Координата центра передней ножки от передней кромки корпуса. Ножку
+ * отодвигаем вглубь на её радиус плюс зазор: цоколь стоит по линии
+ * `depth - inset`, и раньше Ø44-ножка вылезала на 4 мм сквозь его
+ * переднюю плоскость.
+ */
+export function frontSupportCenter(depth: number, inset: number): number {
+  return Math.max(
+    depth / 2,
+    depth -
+      inset -
+      SUPPORT_LEG_RADIUS_CM -
+      SUPPORT_LEG_PLINTH_CLEARANCE_CM,
+  );
+}
+
+/**
+ * Регулируемая кухонная опора: круглый ствол Ø44 мм с верхней площадкой
+ * Ø50 мм. В каталогах опоры под цоколь — круглые (пластик/сталь, чёрные),
+ * а не квадратные бруски; квадрат читался ещё и как металлическая стойка.
+ */
+function addSupportLeg(
+  context: BuildContext,
+  cx: number,
+  cy: number,
+  height: number,
+  role: AxFaceRole,
+  order: number,
+  moduleId?: string,
+): void {
+  if (height <= 0.2) return;
+  const segments = SUPPORT_LEG_SEGMENTS;
+  const stemRadius = SUPPORT_LEG_RADIUS_CM;
+  const plateRadius = SUPPORT_LEG_PLATE_RADIUS_CM;
+  const plateHeight = Math.min(0.25, height / 4);
+  const stemTop = Math.max(plateHeight, height - plateHeight);
+  const ring = (radius: number, z: number): Vec3[] =>
+    Array.from({ length: segments }, (_, index) => {
+      const angle = (index / segments) * Math.PI * 2;
+      return {
+        x: cx + Math.cos(angle) * radius,
+        y: cy + Math.sin(angle) * radius,
+        z,
+      };
+    });
+  const stemBottom = ring(stemRadius, 0);
+  const stemTopRing = ring(stemRadius, stemTop);
+  const plateBottom = ring(plateRadius, stemTop);
+  const plateTop = ring(plateRadius, height);
+  const outward = (index: number): Vec3 => {
+    const angle = ((index + 0.5) / segments) * Math.PI * 2;
+    return { x: Math.cos(angle), y: Math.sin(angle), z: 0 };
+  };
+  for (let index = 0; index < segments; index += 1) {
+    const next = (index + 1) % segments;
+    addOrientedFace(
+      context,
+      [stemBottom[index], stemBottom[next], stemTopRing[next], stemTopRing[index]],
+      outward(index),
+      role,
+      order,
+      moduleId,
+    );
+    addOrientedFace(
+      context,
+      [plateBottom[index], plateBottom[next], plateTop[next], plateTop[index]],
+      outward(index),
+      role,
+      order,
+      moduleId,
+    );
+  }
+  addOrientedFace(
+    context,
+    plateTop,
+    { x: 0, y: 0, z: 1 },
+    role,
+    order,
+    moduleId,
+  );
 }
 
 /** Круг/кольцо в горизонтальной плоскости (16 сегментов) — конфорки, слив. */
@@ -1038,16 +1240,25 @@ function panelBox(
   roleSide: AxFaceRole,
   order: number,
   moduleId: string,
+  /** Передняя часть может быть шире задней (напуск техники на боковины). */
+  frontPanel: { x: number; y: number; width: number; height: number } = panel,
 ): void {
   if (panel.width <= 0.4 || panel.height <= 0.4) return;
+  if (frontPanel.width <= 0.4 || frontPanel.height <= 0.4) return;
   const corners = [
     [panel.x, panel.y],
     [panel.x + panel.width, panel.y],
     [panel.x + panel.width, panel.y + panel.height],
     [panel.x, panel.y + panel.height],
   ] as const;
+  const frontCorners = [
+    [frontPanel.x, frontPanel.y],
+    [frontPanel.x + frontPanel.width, frontPanel.y],
+    [frontPanel.x + frontPanel.width, frontPanel.y + frontPanel.height],
+    [frontPanel.x, frontPanel.y + frontPanel.height],
+  ] as const;
   const b = corners.map(([x, y]) => facadePoint(context, back, x, y));
-  const f = corners.map(([x, y]) => facadePoint(context, front, x, y));
+  const f = frontCorners.map(([x, y]) => facadePoint(context, front, x, y));
   quad(context, f[0], f[1], f[2], f[3], roleFront, order, moduleId);
   quad(context, b[0], b[1], f[1], f[0], roleSide, order, moduleId);
   quad(context, b[1], b[2], f[2], f[1], roleSide, order, moduleId);
@@ -1080,6 +1291,170 @@ function panelQuad(
     moduleId,
     tone,
   );
+}
+
+/** Панель фасада в координатах своего ряда: u — вдоль ряда, v — высота. */
+interface FacadePanelRect {
+  face: AxFace;
+  leg: AxLeg;
+  /** Плоскость фасада: y для main, x для side. */
+  plane: number;
+  u0: number;
+  u1: number;
+  v0: number;
+  v1: number;
+}
+
+/**
+ * Тёмные полосы ровно в зазорах между соседними фасадами.
+ *
+ * Полоса строится по фактической паре створок: общая плоскость, зазор
+ * 0,2–4,5 мм и общий участок по длине. Поэтому тёмное появляется только
+ * между фасадами (включая частичное примыкание пенала к нижнему ряду),
+ * но не на внешнем контуре: верх/низ верхних шкафов, торцы ряда и стыки
+ * с техникой остаются в цвете фасада. В WebGL полоса стоит на 1 мм
+ * впереди лицевой плоскости: на косом угле её не перекрывают торцы и
+ * фаска створок, поэтому шов остаётся непрерывным.
+ */
+function addFacadeGapStrips(
+  context: BuildContext,
+  frontOffsetCm: number,
+): void {
+  const rects: FacadePanelRect[] = [];
+  for (const face of context.faces) {
+    if (face.role !== "panel" || !face.leg) continue;
+    const points = face.modelPoints;
+    if (!points || points.length < 4) continue;
+    const leg = face.leg;
+    const uValues = points.map((point) => (leg === "main" ? point.x : point.y));
+    const vValues = points.map((point) => point.z);
+    const u0 = Math.min(...uValues);
+    const u1 = Math.max(...uValues);
+    const v0 = Math.min(...vValues);
+    const v1 = Math.max(...vValues);
+    if (u1 - u0 <= 0.01 || v1 - v0 <= 0.01) continue;
+    rects.push({
+      face,
+      leg,
+      plane: leg === "main" ? points[0].y : points[0].x,
+      u0,
+      u1,
+      v0,
+      v1,
+    });
+  }
+  const gapMin = 0.02;
+  /** 2-мм фасады плюс 4-мм деление пенала. */
+  const gapMax = 0.45;
+  const planeEps = 1e-4;
+  const overlap = (a0: number, a1: number, b0: number, b1: number) =>
+    Math.min(a1, b1) - Math.max(a0, b0);
+  const addGapEdge = (
+    rect: FacadePanelRect,
+    side: number,
+    from: number,
+    to: number,
+  ) => {
+    if (to - from <= gapMin) return;
+    const list = rect.face.gapEdges ?? [];
+    list.push({ side, from, to });
+    rect.face.gapEdges = list;
+  };
+  const addStrip = (
+    ref: FacadePanelRect,
+    u0: number,
+    u1: number,
+    v0: number,
+    v1: number,
+  ) => {
+    if (u1 - u0 <= gapMin || v1 - v0 <= gapMin) return;
+    const plane = ref.plane;
+    const strip =
+      ref.leg === "main"
+        ? quad(
+            context,
+            { x: u0, y: plane, z: v1 },
+            { x: u1, y: plane, z: v1 },
+            { x: u1, y: plane, z: v0 },
+            { x: u0, y: plane, z: v0 },
+            "reveal",
+            3,
+            ref.face.moduleId,
+          )
+        : quad(
+            context,
+            { x: plane, y: u0, z: v1 },
+            { x: plane, y: u1, z: v1 },
+            { x: plane, y: u1, z: v0 },
+            { x: plane, y: u0, z: v0 },
+            "reveal",
+            3,
+            ref.face.moduleId,
+          );
+    strip.frontOffsetCm = frontOffsetCm;
+  };
+  for (let i = 0; i < rects.length; i += 1) {
+    const a = rects[i];
+    for (let j = i + 1; j < rects.length; j += 1) {
+      const b = rects[j];
+      if (a.leg !== b.leg) continue;
+      if (Math.abs(a.plane - b.plane) > planeEps) continue;
+      /* Соседи слева/справа: общий участок по высоте, зазор по u. */
+      const overlapV = overlap(a.v0, a.v1, b.v0, b.v1);
+      if (overlapV > 0.05) {
+        let u0 = Number.NaN;
+        let u1 = Number.NaN;
+        let left: FacadePanelRect | null = null;
+        let right: FacadePanelRect | null = null;
+        if (a.u1 <= b.u0) {
+          u0 = a.u1;
+          u1 = b.u0;
+          left = a;
+          right = b;
+        } else if (b.u1 <= a.u0) {
+          u0 = b.u1;
+          u1 = a.u0;
+          left = b;
+          right = a;
+        }
+        if (u1 - u0 > gapMin && u1 - u0 <= gapMax) {
+          const vStart = Math.max(a.v0, b.v0);
+          const vEnd = Math.min(a.v1, b.v1);
+          addStrip(a, u0, u1, vStart, vEnd);
+          /* Правый торец левой створки и левый торец правой. */
+          addGapEdge(left!, 1, left!.v1 - vEnd, left!.v1 - vStart);
+          addGapEdge(right!, 3, vStart - right!.v0, vEnd - right!.v0);
+        }
+      }
+      /* Соседи сверху/снизу: общий участок по ширине, зазор по v. */
+      const overlapU = overlap(a.u0, a.u1, b.u0, b.u1);
+      if (overlapU > 0.05) {
+        let v0 = Number.NaN;
+        let v1 = Number.NaN;
+        let lower: FacadePanelRect | null = null;
+        let upper: FacadePanelRect | null = null;
+        if (a.v1 <= b.v0) {
+          v0 = a.v1;
+          v1 = b.v0;
+          lower = a;
+          upper = b;
+        } else if (b.v1 <= a.v0) {
+          v0 = b.v1;
+          v1 = a.v0;
+          lower = b;
+          upper = a;
+        }
+        if (v1 - v0 > gapMin && v1 - v0 <= gapMax) {
+          const uStart = Math.max(a.u0, b.u0);
+          const uEnd = Math.min(a.u1, b.u1);
+          addStrip(a, uStart, uEnd, v0, v1);
+          /* Верхний торец нижней створки и нижний торец верхней. */
+          addGapEdge(lower!, 0, uStart - lower!.u0, uEnd - lower!.u0);
+          addGapEdge(upper!, 2, upper!.u1 - uEnd, upper!.u1 - uStart);
+        }
+      }
+    }
+  }
 }
 
 /** Смещение фасадной плоскости вдоль нормали ноги (main +y, side +x). */
@@ -1143,6 +1518,7 @@ function addHandles(
   zone: AxZone,
   handleKind: KitchenConfig["handle"],
   handleCenterY?: number,
+  edgeOffsetCm: number = HANDLE_EDGE_OFFSET_CM,
 ): void {
   if (kind === "blank" || handleKind === "none") return;
   const isUpper = zone === "upper";
@@ -1191,12 +1567,14 @@ function addHandles(
           ? panel.x + HANDLE_SIDE_INSET_CM
           : panel.x + panel.width - HANDLE_SIDE_INSET_CM;
     const knobY = isDrawer
-      ? panel.y + panel.height / 2
+      ? panel.handleEdge === "top"
+        ? panel.y + edgeOffsetCm
+        : panel.y + panel.height / 2
       : tallDoor && handleCenterY !== undefined
         ? handleCenterY
         : atBottom
-          ? panel.y + panel.height - 10.1
-          : panel.y + 10.1;
+          ? panel.y + panel.height - edgeOffsetCm
+          : panel.y + edgeOffsetCm;
     panelCircle(context, frame, knobX, knobY, 1.2, "handle", 6, moduleId);
     return;
   }
@@ -1229,11 +1607,14 @@ function addHandles(
     return;
   }
   if (kind === "drawer") {
-    // Фронт ящика: как в 2D — горизонтально, 36% от верха, по центру.
+    // Верхний ящик — на линии ручек базового модуля, остальные — 36% от верха.
     const bar = Math.min(14, Math.max(4, panel.width * 0.45));
     addBar(
       panel.x + (panel.width - bar) / 2,
-      panel.y + panel.height * HANDLE_VERTICAL_SHARE,
+      panel.y +
+        (panel.handleEdge === "top"
+          ? edgeOffsetCm
+          : panel.height * HANDLE_VERTICAL_SHARE),
       bar,
       1.1,
     );
@@ -1253,7 +1634,7 @@ function addHandles(
   if (isBottle) {
     // Бутылочница: ручка по центру сверху, как в 2D.
     const bar = Math.min(14, Math.max(4, panel.width * 0.45));
-    addBar(panel.x + (panel.width - bar) / 2, panel.y + HANDLE_EDGE_OFFSET_CM, bar, 1.1);
+    addBar(panel.x + (panel.width - bar) / 2, panel.y + edgeOffsetCm, bar, 1.1);
     return;
   }
   const bar = Math.min(14, Math.max(4, panel.width * 0.45));
@@ -1266,8 +1647,8 @@ function addHandles(
   addBar(
     x,
     atBottom
-      ? panel.y + panel.height - HANDLE_EDGE_OFFSET_CM - 1.1
-      : panel.y + HANDLE_EDGE_OFFSET_CM,
+      ? panel.y + panel.height - edgeOffsetCm - 1.1
+      : panel.y + edgeOffsetCm,
     bar,
     1.1,
   );
@@ -1458,6 +1839,7 @@ export function buildAxonometricScene(
   const atlasCells = atlasColumns * atlasRows;
   const modules: AxHitModule[] = [];
   const countertopRects: AxCountertopRect[] = [];
+  const ledRuns: AxLedRun[] = [];
 
   const floorMain = kitchenRowLayout(config, "floor");
   const floorSide = kitchenSideRowLayout(config, "floor");
@@ -1494,6 +1876,18 @@ export function buildAxonometricScene(
 
   const cornerMainDepth = Math.min(mainFloorDepth, cornerSide || mainFloorDepth);
   const cornerSideDepth = Math.min(sideFloorDepth, cornerWidth || sideFloorDepth);
+  const upperTallMain = upperTallNeighbors(
+    upperMain,
+    floorMain
+      .filter(({ module }) => isFullHeightModule(module.type))
+      .map(({ x0, x1 }) => ({ x0, x1 })),
+  );
+  const upperTallSide = upperTallNeighbors(
+    upperSide,
+    floorSide
+      .filter(({ module }) => isFullHeightModule(module.type))
+      .map(({ x0, x1 }) => ({ x0: cornerSide + x0, x1: cornerSide + x1 })),
+  );
 
   /*
    * Зона опор/цоколя. Корпус всегда стоит на регулируемых опорах, поэтому
@@ -1517,8 +1911,21 @@ export function buildAxonometricScene(
     ...upperMain.map(({ module }) => module.height),
     ...upperSide.map(({ module }) => module.height),
   );
-  const wallTop =
-    Math.max(tallestFloor, upperBottomZ + tallestUpper, counterTopZ + countertopCm) + 6;
+  const hasMezzanine = config.modules.some(
+    (module) => module.mezzanine !== undefined,
+  );
+  const wallTop = hasMezzanine
+    ? Math.max(
+        tallestFloor,
+        upperBottomZ + tallestUpper,
+        counterTopZ + countertopCm,
+        kitchenCeilingHeightCm(config),
+      )
+    : Math.max(
+        tallestFloor,
+        upperBottomZ + tallestUpper,
+        counterTopZ + countertopCm,
+      ) + 6;
 
   const view = normalizeView(viewInput);
   const camera = perspectiveCamera(view, orientation, mainLen, sideLen, mirrorX);
@@ -1551,7 +1958,8 @@ export function buildAxonometricScene(
      * добавляет threeAdapter. Тёмная подложка за фасадом и 19-мм боковины
      * дают настоящую щель без нарисованной обводки.
      */
-    panelQuad(context, frame, panel, "panel", order, moduleId);
+    const panelFace = panelQuad(context, frame, panel, "panel", order, moduleId);
+    panelFace.leg = leg;
     return offsetFacadeFrame(frame, leg, panelThicknessCm);
   };
 
@@ -1567,8 +1975,11 @@ export function buildAxonometricScene(
     facadeHeight: number,
     rowIndex = 0,
     pushModule = true,
+    startGapCm?: number,
+    backingRole: AxFaceRole = "body",
   ): void => {
     const id = module.id;
+    const applianceOnly = isFacadeOnlyAppliance(module.type);
     const camera = context.camera;
     const unitHandle = moduleHandle(config, module);
     const ovenDrawerHandleKind = ovenDrawerHandle(config, module);
@@ -1576,6 +1987,11 @@ export function buildAxonometricScene(
       module.type === "tall" || module.type === "oven"
         ? frame.origin.z - counterTopZ
         : undefined;
+    /*
+     * Единая линия ручек зафиксирована по «Блоку ящиков» с 4 фронтами
+     * (7,6 см) и не зависит от количества ящиков. 3D и 2D должны совпадать.
+     */
+    const handleEdgeOffset = HANDLE_EDGE_OFFSET_CM;
     const isHood =
       zone === "upper" &&
       module.type === "wall" &&
@@ -1635,8 +2051,61 @@ export function buildAxonometricScene(
       (leg === "main"
         ? camera.y > frame.origin.y
         : camera.x > frame.origin.x);
+    /*
+     * Встроенная техника: вместо деревянного корпуса — металлический бокс.
+     * Он стоит от пола; при выключенном цоколе виден в нижней зоне.
+     */
+    if (applianceOnly) {
+      const sideInset = 0.15;
+      /*
+       * Глубина техники: у основной ноги — по Y, у стороны B — по X.
+       * Верхняя часть бокса вплотную подходит к тыльной стороне фасада;
+       * 0.01 см оставлены только как защита от z-fighting.
+       */
+      const applianceDepth = leg === "main" ? box.y1 : box.x1;
+      const plinthInset = Math.min(
+        LEG_FRONT_INSET_CM,
+        Math.max(1, applianceDepth / 4),
+      );
+      const upperFront = applianceDepth - 0.01;
+      const lowerFront = applianceDepth - plinthInset;
+      const buildMetalBox = (z0: number, z1: number, front: number): AxModelBox =>
+        leg === "main"
+          ? {
+              x0: box.x0 + sideInset,
+              y0: box.y0,
+              z0,
+              x1: box.x1 - sideInset,
+              y1: front,
+              z1,
+            }
+          : {
+              x0: box.x0,
+              y0: box.y0 + sideInset,
+              z0,
+              x1: front,
+              y1: box.y1 - sideInset,
+              z1,
+            };
+      /* Нижняя часть сужена до линии ножек и не задевает цокольную планку. */
+      addBoxFaces(
+        context,
+        buildMetalBox(0, baseGapCm, lowerFront),
+        "appliance",
+        1,
+        id,
+      );
+      addBoxFaces(
+        context,
+        buildMetalBox(baseGapCm, box.z1, upperFront),
+        "appliance",
+        1,
+        id,
+      );
+    }
     // Боковины и верх корпуса: рисуем только видимые (back-face culling),
     // иначе дальняя боковина «просвечивает» через фасад.
+    if (!applianceOnly) {
     if (leg === "main") {
       if (!camera || camera.x < box.x0) {
         quad(context, { x: box.x0, y: box.y0, z: box.z0 }, { x: box.x0, y: box.y1, z: box.z0 }, { x: box.x0, y: box.y1, z: box.z1 }, { x: box.x0, y: box.y0, z: box.z1 }, "bodySide", 1, id);
@@ -1657,6 +2126,7 @@ export function buildAxonometricScene(
     }
     if ((!camera || camera.z > box.z1) && !(module.type === "sink" && zone === "floor")) {
       quad(context, { x: box.x0, y: box.y0, z: box.z1 }, { x: box.x1, y: box.y0, z: box.z1 }, { x: box.x1, y: box.y1, z: box.z1 }, { x: box.x0, y: box.y1, z: box.z1 }, "bodyTop", 2, id);
+    }
     }
     /*
      * Разбивка крышки/дна по модулям: тёмный шов на границе соседнего
@@ -1680,19 +2150,27 @@ export function buildAxonometricScene(
      * Задняя панель есть всегда: корпус закрыт с любой стороны, поэтому
      * при облёте камеры не видно «пустых» модулей и просветов насквозь.
      */
+    if (!applianceOnly) {
     if (leg === "main") {
       quad(context, { x: box.x0, y: box.y0, z: box.z0 }, { x: box.x1, y: box.y0, z: box.z0 }, { x: box.x1, y: box.y0, z: box.z1 }, { x: box.x0, y: box.y0, z: box.z1 }, "bodyBack", 1, id);
     } else {
       quad(context, { x: box.x0, y: box.y0, z: box.z0 }, { x: box.x0, y: box.y1, z: box.z0 }, { x: box.x0, y: box.y1, z: box.z1 }, { x: box.x0, y: box.y0, z: box.z1 }, "bodyBack", 1, id);
     }
+    }
     if (frontVisible) {
+    if (!applianceOnly) {
+    /*
+     * Передняя плоскость корпуса за фасадами — в цвете корпуса. Тёмными
+     * остаются только полосы в зазорах между створками (reveal), поэтому
+     * верх/низ верхних шкафов и открытые кромки не читаются чёрными.
+     */
     quad(
       context,
       facadePoint(context, frame, 0, 0),
       facadePoint(context, frame, facadeWidth, 0),
       facadePoint(context, frame, facadeWidth, facadeHeight),
       facadePoint(context, frame, 0, facadeHeight),
-      "reveal",
+      backingRole,
       3,
       id,
     );
@@ -1701,6 +2179,7 @@ export function buildAxonometricScene(
      * видны в зазорах между фасадами и должны быть в цвете корпуса.
      */
     bodyEdgeFrame(context, frame, leg, panelThicknessCm, id);
+    }
 
     const isTallModule = module.type === "tall" || module.type === "oven";
     const field = kitchenFacadeField({
@@ -1717,6 +2196,7 @@ export function buildAxonometricScene(
       rowStart,
       rowEnd,
       plinthHeightCm: zone === "upper" ? 0 : baseGapCm,
+      ...(startGapCm === undefined ? {} : { startGapCm }),
     });
     const sink =
       module.type === "sink"
@@ -1727,6 +2207,17 @@ export function buildAxonometricScene(
           )
         : null;
     const pannal = pannalLayout(config, module);
+    /*
+     * Пенал с техникой/холодильником: базовая створка на всю высоту нужна
+     * как плоскость под техникой, но её ручка попадала бы прямо на фронт
+     * прибора. В 2D она уже подавлена (KitchenScene), повторяем это в 3D.
+     */
+    const pannalApplianceFront = Boolean(
+      isTallModule && pannal && pannal.mode !== "plain",
+    );
+    const pannalAppliances = Boolean(
+      isTallModule && pannal?.mode === "appliances",
+    );
     const fieldTop = field.panels[0]?.yCm ?? FACADE_EDGE_GAP_CM;
     const panels: PanelRect[] = [];
     if (sink) {
@@ -1745,6 +2236,7 @@ export function buildAxonometricScene(
               width: entry.width,
               height: frontHeight,
               kind: "drawer",
+              handleEdge: "top",
             });
           }
         } else {
@@ -1793,9 +2285,10 @@ export function buildAxonometricScene(
           width: panel.widthCm,
           height: panel.heightCm,
           kind: "drawer",
+          handleEdge: "top",
         });
       }
-    } else {
+    } else if (!pannalAppliances) {
       for (const [panelIndex, panel] of field.panels.entries()) {
         const kind =
           module.type === "hobOven" && module.hobOvenOven !== false
@@ -1821,6 +2314,7 @@ export function buildAxonometricScene(
           width: panel.widthCm,
           height: panel.heightCm,
           kind,
+          base: true,
           ...(align ? { handleAlign: align } : {}),
           ...(module.type === "hobOven" && module.hobOvenOven !== false
             ? { handleKind: ovenDrawerHandleKind }
@@ -1842,16 +2336,17 @@ export function buildAxonometricScene(
           x: 0.3,
           y: facadeHeight - pannal.lowerDrawerCm,
           width: Math.max(0, facadeWidth - 0.6),
-          height: Math.max(1, pannal.lowerDrawerCm - 0.4),
+          height: Math.max(1, pannal.lowerDrawerCm - FACADE_EDGE_GAP_CM),
           kind: pannalLowerFill(module) === "drawer" ? "drawer" : "blank",
           handleKind: ovenDrawerHandleKind,
+          handleEdge: "top",
         });
       } else if (pannalLowerType(module) === "drawers" && pannal.lowerCm > 0) {
         for (const panel of facadeStack({
           widthCm: field.fieldWidthCm,
           heightCm: pannal.lowerCm,
           topGapCm: 0,
-          bottomGapCm: 0,
+          bottomGapCm: FACADE_EDGE_GAP_CM,
           gapCm: FACADE_DRAWER_GAP_CM,
           count: Math.max(2, module.drawers),
         }).panels) {
@@ -1861,12 +2356,25 @@ export function buildAxonometricScene(
             width: panel.widthCm,
             height: panel.heightCm,
             kind: "drawer",
+            handleEdge: "top",
           });
         }
+      } else if (pannalAppliances && pannal.lowerCm > 0) {
+        // Нижняя секция под техникой: отдельная дверца, не базовая створка.
+        panels.push({
+          x: 0.3,
+          y: facadeHeight - pannal.lowerCm,
+          width: Math.max(1, facadeWidth - 0.6),
+          height: Math.max(1, pannal.lowerCm - FACADE_EDGE_GAP_CM),
+          kind: "door",
+          // Нижний фасад пенала с техникой открывается слева.
+          handleAlign: "left",
+          handleEdge: "top",
+        });
       }
       /*
        * Верхний шкаф над техникой: отдельная створка с ручкой у нижней
-       * кромки, как в 2D. Накладка чуть впереди базового фасада.
+       * кромки. Полноразмерной базовой створки здесь больше нет.
        */
       if (pannal.mode === "appliances" && pannal.upperCm > 1) {
         const usedTop = Math.max(
@@ -1875,7 +2383,11 @@ export function buildAxonometricScene(
         );
         const upperTop = facadeHeight - pannal.bodyCm + 0.2;
         const upperBottom = facadeHeight - usedTop;
-        const upperHeight = Math.max(1, upperBottom - upperTop - 0.4);
+        /*
+         * Низ верхней дверцы — ровно на линии слота: зазор до фронта
+         * прибора остаётся одним (topGap = 2 мм), а не 6 мм.
+         */
+        const upperHeight = Math.max(1, upperBottom - upperTop);
         panels.push({
           x: 0.25,
           y: upperTop,
@@ -1884,44 +2396,22 @@ export function buildAxonometricScene(
           kind: "door",
           handleAlign: pannalHandleAlign,
           handleEdge: "bottom",
-          overlay: true,
         });
       }
     }
 
     /*
-     * Тёмная подложка за фасадами. Реальный зазор между створками — 1–2 мм,
-     * на экране это меньше пикселя; подложка гарантирует, что в щели видна
-     * тёмная плоскость, а не светлый корпус. Ширину шва задаёт reveal-полоса.
+     * Тёмные полосы в зазорах между фасадами добавляются одним проходом
+     * после сборки сцены (addFacadeGapStrips): они строятся только там, где
+     * две реальные створки стоят рядом, поэтому внешние кромки ряда, верх и
+     * низ верхних шкафов остаются в цвете фасада.
      */
-    const gapFrame: FacadeFrame = {
-      ...frame,
-      origin: {
-        ...frame.origin,
-        ...(leg === "main"
-          ? { y: frame.origin.y + 0.04 }
-          : { x: frame.origin.x + 0.04 }),
-      },
-    };
-    if (panels.length > 0) {
-      panelQuad(
-        context,
-        gapFrame,
-        {
-          x: 0.1,
-          y: 0.1,
-          width: Math.max(0, facadeWidth - 0.2),
-          height: Math.max(0, facadeHeight - 0.2),
-        },
-        "reveal",
-        3,
-        id,
-      );
-    }
 
     for (const panel of panels) {
       if (panel.width <= 0.5 || panel.height <= 0.5) continue;
       addFacadePanel(frame, leg, panel, 4, id);
+      // У пенала с техникой/холодильником базовая створка — только фон.
+      if (pannalApplianceFront && panel.base) continue;
       addHandles(
         context,
         frontHandleFrame,
@@ -1932,9 +2422,9 @@ export function buildAxonometricScene(
         zone,
         panel.handleKind ?? unitHandle,
         handleCenterY,
+        handleEdgeOffset,
       );
     }
-
     // Духовка «Плита + духовка»: стеклянный фронт техники над мебельным полем.
     if (module.type === "hobOven" && module.hobOvenOven !== false) {
       const ovenPanel = {
@@ -1988,20 +2478,105 @@ export function buildAxonometricScene(
         if (y < -0.5 || slot.heightCm <= 0.5) continue;
         const slotY = Math.max(0.2, y);
         const slotH = Math.min(slot.heightCm, facadeHeight - slotY);
+        /*
+         * Внутренняя часть прибора — по внутреннему проёму. Лицевая панель
+         * встроенной техники — по внешней ширине фасада и толщиной фасада;
+         * её боковина доходит до торца корпуса.
+         */
+        const sideInset = Math.min(panelThicknessCm, facadeWidth / 4);
+        const topGap = Math.min(slot.topGapCm, slotH / 3);
+        const bottomGap = Math.min(slot.bottomGapCm, slotH / 3);
+        const frontRect = {
+          x: 0,
+          y: slotY + topGap,
+          width: Math.max(1, facadeWidth),
+          height: Math.max(0.5, slotH - topGap - bottomGap),
+        };
+        const bodyFront = offsetFacadeFrame(frame, leg, 0.2);
+        // Внутренний корпус прибора (за лицевой панелью).
         panelBox(
           context,
           frame,
-          boxFrame,
+          bodyFront,
           {
-            x: 0.8,
+            x: sideInset,
             y: slotY,
-            width: Math.max(1, facadeWidth - 1.6),
+            width: Math.max(1, facadeWidth - sideInset * 2),
             height: slotH,
           },
           "tech",
-          "appliance",
+          "tech",
+          4,
+          id,
+        );
+        // Лицевая панель толщиной фасада, по внешней ширине.
+        const panelFront = offsetFacadeFrame(
+          frame,
+          leg,
+          0.2 + panelThicknessCm,
+        );
+        /*
+         * Задняя кромка панели на 0,2 мм уже передней: боковина получает
+         * микро-скос и не лежит в одной плоскости с боковиной корпуса
+         * (иначе z-fighting/мерцание).
+         */
+        const bevel = 0.02;
+        const panelBackRect = {
+          ...frontRect,
+          x: frontRect.x + bevel,
+          width: Math.max(1, frontRect.width - bevel * 2),
+        };
+        panelBox(
+          context,
+          bodyFront,
+          panelFront,
+          panelBackRect,
+          "tech",
+          "tech",
           5,
           id,
+          frontRect,
+        );
+        /*
+         * Тёмная полоса в стыке «фасад — прибор». Ведём её по плоскости
+         * фасада, как остальные швы, и только на участке соседней створки:
+         * сверху — низ верхней дверцы, снизу — верх нижнего фасада.
+         * Стык двух приборов и внешние кромки не трогаем.
+         */
+        const addGapStrip = (
+          mate: PanelRect | undefined,
+          ay0: number,
+          ay1: number,
+        ) => {
+          if (!mate) return;
+          const ax0 = Math.max(0, mate.x);
+          const ax1 = Math.min(facadeWidth, mate.x + mate.width);
+          const y0 = Math.min(ay0, ay1);
+          const y1 = Math.max(ay0, ay1);
+          if (ax1 - ax0 <= 0.05 || y1 - y0 <= 0.01) return;
+          const strip = panelQuad(
+            context,
+            frame,
+            { x: ax0, y: y0, width: ax1 - ax0, height: y1 - y0 },
+            "applianceGap",
+            6,
+            id,
+          );
+          strip.frontOffsetCm = panelThicknessCm + REVEAL_FRONT_OFFSET_CM;
+        };
+        const slotTop = slotY;
+        const slotBottom = slotY + slotH;
+        addGapStrip(
+          panels.find(
+            (panel) => Math.abs(panel.y + panel.height - slotTop) < 0.02,
+          ),
+          slotTop,
+          slotY + topGap,
+        );
+        addGapStrip(
+          panels.find((panel) => Math.abs(panel.y - slotBottom) < 0.02),
+          slotY + slotH - bottomGap,
+          slotBottom,
         );
         if (slot.kind === "oven") {
           panelBox(
@@ -2288,8 +2863,32 @@ export function buildAxonometricScene(
     const boxSide: AxModelBox = { x0: 0, y0: tm, z0, x1: ts, y1: B, z1 };
     const camera = context.camera;
     if (!camera || camera.z < z0) {
-      quad(context, { x: 0, y: tm, z: z0 }, { x: A, y: tm, z: z0 }, { x: A, y: 0, z: z0 }, { x: 0, y: 0, z: z0 }, "bodyBottom", 1, corner.id);
-      quad(context, { x: ts, y: B, z: z0 }, { x: 0, y: B, z: z0 }, { x: 0, y: tm, z: z0 }, { x: ts, y: tm, z: z0 }, "bodyBottom", 1, corner.id);
+      addOrientedFace(
+        context,
+        [
+          { x: 0, y: tm, z: z0 },
+          { x: A, y: tm, z: z0 },
+          { x: A, y: 0, z: z0 },
+          { x: 0, y: 0, z: z0 },
+        ],
+        { x: 0, y: 0, z: -1 },
+        "bodyBottom",
+        1,
+        corner.id,
+      );
+      addOrientedFace(
+        context,
+        [
+          { x: 0, y: tm, z: z0 },
+          { x: ts, y: tm, z: z0 },
+          { x: ts, y: B, z: z0 },
+          { x: 0, y: B, z: z0 },
+        ],
+        { x: 0, y: 0, z: -1 },
+        "bodyBottom",
+        1,
+        corner.id,
+      );
     }
     if (!camera || camera.z > z1) {
       quad(context, { x: 0, y: 0, z: z1 }, { x: A, y: 0, z: z1 }, { x: A, y: tm, z: z1 }, { x: 0, y: tm, z: z1 }, "bodyTop", 2, corner.id);
@@ -2301,12 +2900,60 @@ export function buildAxonometricScene(
       quad(context, { x: A, y: tm + panelThicknessCm - 0.1, z: z0 }, { x: A, y: tm + panelThicknessCm, z: z0 }, { x: A, y: tm + panelThicknessCm, z: z1 }, { x: A, y: tm + panelThicknessCm - 0.1, z: z1 }, "bodyEdgeBand", 1, corner.id);
     }
     if (!camera || camera.y > B) {
-      quad(context, { x: 0, y: B, z: z0 }, { x: ts, y: B, z: z0 }, { x: ts, y: B, z: z1 }, { x: 0, y: B, z: z1 }, "bodySide", 1, corner.id);
-      quad(context, { x: ts, y: B, z: z0 }, { x: ts + panelThicknessCm - 0.1, y: B, z: z0 }, { x: ts + panelThicknessCm - 0.1, y: B, z: z1 }, { x: ts, y: B, z: z1 }, "bodySide", 1, corner.id);
-      quad(context, { x: ts + panelThicknessCm - 0.1, y: B, z: z0 }, { x: ts + panelThicknessCm, y: B, z: z0 }, { x: ts + panelThicknessCm, y: B, z: z1 }, { x: ts + panelThicknessCm - 0.1, y: B, z: z1 }, "bodyEdgeBand", 1, corner.id);
+      addOrientedFace(
+        context,
+        [
+          { x: 0, y: B, z: z0 },
+          { x: ts, y: B, z: z0 },
+          { x: ts, y: B, z: z1 },
+          { x: 0, y: B, z: z1 },
+        ],
+        { x: 0, y: 1, z: 0 },
+        "bodySide",
+        1,
+        corner.id,
+      );
+      addOrientedFace(
+        context,
+        [
+          { x: ts, y: B, z: z0 },
+          { x: ts + panelThicknessCm - 0.1, y: B, z: z0 },
+          { x: ts + panelThicknessCm - 0.1, y: B, z: z1 },
+          { x: ts, y: B, z: z1 },
+        ],
+        { x: 0, y: 1, z: 0 },
+        "bodySide",
+        1,
+        corner.id,
+      );
+      addOrientedFace(
+        context,
+        [
+          { x: ts + panelThicknessCm - 0.1, y: B, z: z0 },
+          { x: ts + panelThicknessCm, y: B, z: z0 },
+          { x: ts + panelThicknessCm, y: B, z: z1 },
+          { x: ts + panelThicknessCm - 0.1, y: B, z: z1 },
+        ],
+        { x: 0, y: 1, z: 0 },
+        "bodyEdgeBand",
+        1,
+        corner.id,
+      );
     }
     quad(context, { x: 0, y: 0, z: z0 }, { x: A, y: 0, z: z0 }, { x: A, y: 0, z: z1 }, { x: 0, y: 0, z: z1 }, "bodyBack", 1, corner.id);
-    quad(context, { x: 0, y: 0, z: z0 }, { x: 0, y: B, z: z0 }, { x: 0, y: B, z: z1 }, { x: 0, y: 0, z: z1 }, "bodyBack", 1, corner.id);
+    addOrientedFace(
+      context,
+      [
+        { x: 0, y: 0, z: z0 },
+        { x: 0, y: B, z: z0 },
+        { x: 0, y: B, z: z1 },
+        { x: 0, y: 0, z: z1 },
+      ],
+      { x: -1, y: 0, z: 0 },
+      "bodyBack",
+      1,
+      corner.id,
+    );
     /* Стык двух отдельных корпусов: длинного (main) и короткого (side). */
     const cornerSeam = 0.4;
     quad(context, { x: 0, y: tm - cornerSeam / 2, z: z0 + panelThicknessCm - 0.01 }, { x: ts, y: tm - cornerSeam / 2, z: z0 + panelThicknessCm - 0.01 }, { x: ts, y: tm + cornerSeam / 2, z: z0 + panelThicknessCm - 0.01 }, { x: 0, y: tm + cornerSeam / 2, z: z0 + panelThicknessCm - 0.01 }, "seam", 3, corner.id);
@@ -2327,27 +2974,38 @@ export function buildAxonometricScene(
     };
     const frontMain = !camera || camera.y > tm;
     const frontSide = !camera || camera.x > ts;
-    const mainBackingFrame: FacadeFrame = {
-      ...mainFrame,
-      origin: { ...mainFrame.origin, y: mainFrame.origin.y + 0.04 },
-    };
-    const sideBackingFrame: FacadeFrame = {
-      ...sideFrame,
-      origin: { ...sideFrame.origin, x: sideFrame.origin.x + 0.04 },
-    };
-    if (frontMain) {
-      quad(context, facadePoint(context, mainBackingFrame, 0, 0), facadePoint(context, mainBackingFrame, mainBackingFrame.width, 0), facadePoint(context, mainBackingFrame, mainBackingFrame.width, mainBackingFrame.height), facadePoint(context, mainBackingFrame, 0, mainBackingFrame.height), "reveal", 3, corner.id);
-    }
-    if (frontSide && sideFrame.width > 0.5) {
-      quad(context, facadePoint(context, sideBackingFrame, 0, 0), facadePoint(context, sideBackingFrame, sideBackingFrame.width, 0), facadePoint(context, sideBackingFrame, sideBackingFrame.width, sideBackingFrame.height), facadePoint(context, sideBackingFrame, 0, sideBackingFrame.height), "reveal", 3, corner.id);
-    }
+    /*
+     * Сплошной подложки за угловыми створками нет: она давала тёмную рамку
+     * по внешнему контуру. Тёмные полосы появятся только в зазорах с
+     * соседними фасадами (addFacadeGapStrips) и диагональю угла.
+     */
+    /*
+     * Угол идёт мимо addModuleFaces, поэтому общую линию ручек и обычный
+     * 2-мм зазор фасада нужно задать здесь явно — иначе ручки угла выше,
+     * чем у соседних базовых модулей.
+     */
+    const cornerHandleOffset = HANDLE_EDGE_OFFSET_CM;
     const cornerPanels: Array<{ frame: FacadeFrame; panel: { x: number; y: number; width: number; height: number } }> = [];
     for (const [index, frame] of [mainFrame, sideFrame].entries()) {
       if ((index === 0 && !frontMain) || (index === 1 && !frontSide)) continue;
       if (frame.width <= 2) continue;
+      /*
+       * Со стороны угла створка не доходит 1 мм до плоскости соседней ноги
+       * (в сумме 2 мм на диагонали), с дальнего торца — обычные 2 мм.
+       */
+      /*
+       * Створка начинается за угловой стойкой (толщина фасада) плюс 2-мм
+       * шов: так створки не пересекаются и шов реально виден.
+       */
+      const seamStart = panelThicknessCm + FACADE_NEIGHBOR_GAP_CM;
       cornerPanels.push({
         frame,
-        panel: { x: 0.2, y: 0, width: frame.width - 0.4, height: frame.height },
+        panel: {
+          x: seamStart,
+          y: FACADE_EDGE_GAP_CM,
+          width: Math.max(0, frame.width - seamStart - FACADE_EDGE_GAP_CM),
+          height: Math.max(0, frame.height - FACADE_EDGE_GAP_CM * 2),
+        },
       });
     }
     for (const item of cornerPanels) {
@@ -2363,19 +3021,67 @@ export function buildAxonometricScene(
         corner,
         "floor",
         moduleHandle(config, corner),
+        undefined,
+        cornerHandleOffset,
       );
     }
-    const cornerFront = panelThicknessCm + 0.06;
+    /*
+     * Подложка угла — в цвете корпуса, как у обычных модулей; тёмным
+     * остаётся только сам шов.
+     */
     quad(
       context,
-      { x: ts + 0.58, y: tm + cornerFront, z: z0 },
-      { x: ts + cornerFront, y: tm + 0.58, z: z0 },
-      { x: ts + cornerFront, y: tm + 0.58, z: z1 },
-      { x: ts + 0.58, y: tm + cornerFront, z: z1 },
+      { x: ts, y: tm, z: z0 },
+      { x: A, y: tm, z: z0 },
+      { x: A, y: tm, z: z1 },
+      { x: ts, y: tm, z: z1 },
+      "body",
+      3,
+      corner.id,
+    );
+    quad(
+      context,
+      { x: ts, y: tm, z: z0 },
+      { x: ts, y: B, z: z0 },
+      { x: ts, y: B, z: z1 },
+      { x: ts, y: tm, z: z1 },
+      "body",
+      3,
+      corner.id,
+    );
+    /* Одна диагональная полоса шва шириной 2 мм (0.141 см по каждой оси). */
+    const seamHalf = FACADE_EDGE_GAP_CM / Math.SQRT2;
+    const floorSeam = quad(
+      context,
+      { x: ts + panelThicknessCm, y: tm + panelThicknessCm, z: z0 },
+      {
+        x: ts + panelThicknessCm + seamHalf,
+        y: tm + panelThicknessCm + seamHalf,
+        z: z0,
+      },
+      {
+        x: ts + panelThicknessCm + seamHalf,
+        y: tm + panelThicknessCm + seamHalf,
+        z: z1,
+      },
+      { x: ts + panelThicknessCm, y: tm + panelThicknessCm, z: z1 },
       "reveal",
       5,
       corner.id,
     );
+    floorSeam.frontOffsetCm = panelThicknessCm + REVEAL_FRONT_OFFSET_CM;
+    floorSeam.gapLine = {
+      a: {
+        x: ts + panelThicknessCm + seamHalf / 2,
+        y: tm + panelThicknessCm + seamHalf / 2,
+        z: z0,
+      },
+      b: {
+        x: ts + panelThicknessCm + seamHalf / 2,
+        y: tm + panelThicknessCm + seamHalf / 2,
+        z: z1,
+      },
+    };
     const hullMain = convexHull(
       boxCorners(boxMain).map((point) => context.project(point)),
     );
@@ -2410,6 +3116,57 @@ export function buildAxonometricScene(
       moveAxis: null,
     });
   }
+
+  /*
+   * Антресоль строится тем же путём, что обычный верхний шкаф: корпус,
+   * фасад, ручки, зазоры. Клик по антресоли должен выбирать родителя,
+   * поэтому hit-полигоны временной записи сливаются в запись родителя.
+   */
+  const addMezzanineFaces = (
+    parent: KitchenModule,
+    synthetic: KitchenModule,
+    frame: FacadeFrame,
+    box: AxModelBox,
+    leg: AxLeg,
+    rowStart: boolean,
+    rowEnd: boolean,
+    facadeWidth: number,
+    rowIndex: number,
+    startGapCm?: number,
+  ): void => {
+    const before = modules.length;
+    const beforeFaces = context.faces.length;
+    addModuleFaces(
+      synthetic,
+      frame,
+      box,
+      "upper",
+      leg,
+      rowStart,
+      rowEnd,
+      facadeWidth,
+      synthetic.height,
+      rowIndex,
+      true,
+      startGapCm,
+    );
+    for (let index = beforeFaces; index < context.faces.length; index += 1) {
+      context.faces[index].materialLevel = "mezzanine";
+    }
+    if (modules.length <= before) return;
+    const alias = modules.pop();
+    const target = modules.find((item) => item.id === parent.id);
+    if (!alias || !target) return;
+    target.modelBoxes.push(...alias.modelBoxes);
+    target.hitPolygons.push(...alias.hitPolygons);
+    target.bbox = {
+      x0: Math.min(target.bbox.x0, alias.bbox.x0),
+      y0: Math.min(target.bbox.y0, alias.bbox.y0),
+      x1: Math.max(target.bbox.x1, alias.bbox.x1),
+      y1: Math.max(target.bbox.y1, alias.bbox.y1),
+    };
+    target.depth = Math.min(target.depth, alias.depth);
+  };
 
   // ── Верхний ряд ────────────────────────────────────────────────────────
   const upperZ0 = upperBottomZ;
@@ -2455,6 +3212,7 @@ export function buildAxonometricScene(
         z1 - upperZ0,
         rowIndex,
         false,
+        panelThicknessCm + FACADE_NEIGHBOR_GAP_CM,
       );
       addModuleFaces(
         module,
@@ -2468,25 +3226,47 @@ export function buildAxonometricScene(
         z1 - upperZ0,
         0,
         false,
+        panelThicknessCm + FACADE_NEIGHBOR_GAP_CM,
+        "reveal",
       );
+      const seamHalf = FACADE_EDGE_GAP_CM / Math.SQRT2;
+      const upperSeam = quad(
+        context,
+        { x: ts + panelThicknessCm, y: tm + panelThicknessCm, z: upperZ0 },
+        {
+          x: ts + panelThicknessCm + seamHalf,
+          y: tm + panelThicknessCm + seamHalf,
+          z: upperZ0,
+        },
+        {
+          x: ts + panelThicknessCm + seamHalf,
+          y: tm + panelThicknessCm + seamHalf,
+          z: z1,
+        },
+        { x: ts + panelThicknessCm, y: tm + panelThicknessCm, z: z1 },
+        "reveal",
+        5,
+        module.id,
+      );
+      upperSeam.frontOffsetCm = panelThicknessCm + REVEAL_FRONT_OFFSET_CM;
+      upperSeam.gapLine = {
+        a: {
+          x: ts + panelThicknessCm + seamHalf / 2,
+          y: tm + panelThicknessCm + seamHalf / 2,
+          z: upperZ0,
+        },
+        b: {
+          x: ts + panelThicknessCm + seamHalf / 2,
+          y: tm + panelThicknessCm + seamHalf / 2,
+          z: z1,
+        },
+      };
       /* Стык двух отдельных корпусов (main и side) по верху и низу. */
       const innerSeam = 0.4;
       const innerZBottom = upperZ0 - 0.01;
       const innerZTop = z1 + 0.01;
       quad(context, { x: 0, y: tm - innerSeam / 2, z: innerZBottom }, { x: ts, y: tm - innerSeam / 2, z: innerZBottom }, { x: ts, y: tm + innerSeam / 2, z: innerZBottom }, { x: 0, y: tm + innerSeam / 2, z: innerZBottom }, "seam", 3, module.id);
       quad(context, { x: 0, y: tm - innerSeam / 2, z: innerZTop }, { x: ts, y: tm - innerSeam / 2, z: innerZTop }, { x: ts, y: tm + innerSeam / 2, z: innerZTop }, { x: 0, y: tm + innerSeam / 2, z: innerZTop }, "seam", 3, module.id);
-      /* Внутренний угол L: диагональная щель между двумя створками. */
-      const cornerFront = panelThicknessCm + 0.06;
-      quad(
-        context,
-        { x: ts + 0.58, y: tm + cornerFront, z: upperZ0 },
-        { x: ts + cornerFront, y: tm + 0.58, z: upperZ0 },
-        { x: ts + cornerFront, y: tm + 0.58, z: z1 },
-        { x: ts + 0.58, y: tm + cornerFront, z: z1 },
-        "reveal",
-        5,
-        module.id,
-      );
       const hullMain = convexHull(boxCorners(boxMain).map((p) => context.project(p)));
       const hullSide = convexHull(boxCorners(boxSide).map((p) => context.project(p)));
       const outline = [
@@ -2516,6 +3296,130 @@ export function buildAxonometricScene(
         depth: context.depthOf(boxCenter(boxMain)),
         moveAxis: null,
       });
+      const mezzanine = mezzanineGeometry(config, module);
+      if (mezzanine && mezzanine.legs.length === 2) {
+        const [mainLeg, sideLeg] = mezzanine.legs;
+        const mtm = Math.min(mainLeg.depthCm, B);
+        const mts = Math.min(sideLeg.depthCm, A);
+        const mz0 = z1;
+        const mz1 = z1 + mezzanine.heightCm;
+        const synthetic: KitchenModule = {
+          ...module,
+          type: "wall",
+          width: A,
+          height: mezzanine.heightCm,
+          depth: mainLeg.depthCm,
+          shelves: mezzanine.shelves,
+          builtInHood: undefined,
+          upperFill: undefined,
+          storageZones: undefined,
+          mezzanine: undefined,
+        };
+        addMezzanineFaces(
+          module,
+          { ...synthetic, width: A, depth: mainLeg.depthCm },
+          {
+            origin: { x: mts, y: mainLeg.depthCm, z: mz1 },
+            widthDir: { x: 1, y: 0, z: 0 },
+            heightDir: { x: 0, y: 0, z: -1 },
+            width: Math.max(0, A - mts),
+            height: mezzanine.heightCm,
+          },
+          { x0: 0, y0: 0, z0: mz0, x1: A, y1: mtm, z1: mz1 },
+          "main",
+          false,
+          mainRowEnd,
+          Math.max(0, A - mts),
+          rowIndex,
+          panelThicknessCm + FACADE_NEIGHBOR_GAP_CM,
+        );
+        addMezzanineFaces(
+          module,
+          { ...synthetic, width: B, depth: sideLeg.depthCm },
+          {
+            origin: { x: sideLeg.depthCm, y: mtm, z: mz1 },
+            widthDir: { x: 0, y: 1, z: 0 },
+            heightDir: { x: 0, y: 0, z: -1 },
+            width: Math.max(0, B - mtm),
+            height: mezzanine.heightCm,
+          },
+          { x0: 0, y0: mtm, z0: mz0, x1: mts, y1: B, z1: mz1 },
+          "side",
+          false,
+          upperSide.length === 0,
+          Math.max(0, B - mtm),
+          rowIndex,
+          panelThicknessCm + FACADE_NEIGHBOR_GAP_CM,
+        );
+        /*
+         * Шов угловой антресоли: та же диагональная полоса 2 мм, что у
+         * обычного wallCorner, иначе две перпендикулярные створки читаются
+         * одной плоскостью.
+         */
+        const mezzSeamHalf = FACADE_EDGE_GAP_CM / Math.SQRT2;
+        const mezzSeam = quad(
+          context,
+          {
+            x: mts + panelThicknessCm,
+            y: mtm + panelThicknessCm,
+            z: mz0,
+          },
+          {
+            x: mts + panelThicknessCm + mezzSeamHalf,
+            y: mtm + panelThicknessCm + mezzSeamHalf,
+            z: mz0,
+          },
+          {
+            x: mts + panelThicknessCm + mezzSeamHalf,
+            y: mtm + panelThicknessCm + mezzSeamHalf,
+            z: mz1,
+          },
+          {
+            x: mts + panelThicknessCm,
+            y: mtm + panelThicknessCm,
+            z: mz1,
+          },
+          "reveal",
+          5,
+          module.id,
+        );
+        mezzSeam.frontOffsetCm =
+          panelThicknessCm + REVEAL_FRONT_OFFSET_CM;
+        mezzSeam.gapLine = {
+          a: {
+            x: mts + panelThicknessCm + mezzSeamHalf / 2,
+            y: mtm + panelThicknessCm + mezzSeamHalf / 2,
+            z: mz0,
+          },
+          b: {
+            x: mts + panelThicknessCm + mezzSeamHalf / 2,
+            y: mtm + panelThicknessCm + mezzSeamHalf / 2,
+            z: mz1,
+          },
+        };
+        /* Внутренний стык двух корпусов по низу и верху. */
+        const mezzInnerSeam = 0.4;
+        quad(
+          context,
+          { x: 0, y: mtm - mezzInnerSeam / 2, z: mz0 - 0.01 },
+          { x: mts, y: mtm - mezzInnerSeam / 2, z: mz0 - 0.01 },
+          { x: mts, y: mtm + mezzInnerSeam / 2, z: mz0 - 0.01 },
+          { x: 0, y: mtm + mezzInnerSeam / 2, z: mz0 - 0.01 },
+          "seam",
+          3,
+          module.id,
+        );
+        quad(
+          context,
+          { x: 0, y: mtm - mezzInnerSeam / 2, z: mz1 + 0.01 },
+          { x: mts, y: mtm - mezzInnerSeam / 2, z: mz1 + 0.01 },
+          { x: mts, y: mtm + mezzInnerSeam / 2, z: mz1 + 0.01 },
+          { x: 0, y: mtm + mezzInnerSeam / 2, z: mz1 + 0.01 },
+          "seam",
+          3,
+          module.id,
+        );
+      }
       continue;
     }
     const frame: FacadeFrame = {
@@ -2525,18 +3429,54 @@ export function buildAxonometricScene(
       width: module.width,
       height: module.height,
     };
+    const neighbors = upperTallMain.get(module.id);
+    const rowStart = rowStartOf(module.id, "main", "upper") && !neighbors?.left;
+    const rowEnd = rowEndOf(module.id, "main", "upper") && !neighbors?.right;
     addModuleFaces(
       module,
       frame,
       { x0, y0: 0, z0: upperZ0, x1: x0 + module.width, y1: module.depth, z1 },
       "upper",
       "main",
-      rowStartOf(module.id, "main", "upper"),
-      rowEndOf(module.id, "main", "upper"),
+      rowStart,
+      rowEnd,
       module.width,
       module.height,
       rowIndex,
     );
+    const mezzanine = mezzanineGeometry(config, module);
+    const leg = mezzanine?.legs[0];
+    if (mezzanine && leg) {
+      const mz1 = z1 + mezzanine.heightCm;
+      addMezzanineFaces(
+        module,
+        {
+          ...module,
+          type: "wall",
+          width: module.width,
+          height: mezzanine.heightCm,
+          depth: leg.depthCm,
+          shelves: mezzanine.shelves,
+          builtInHood: undefined,
+          upperFill: undefined,
+          storageZones: undefined,
+          mezzanine: undefined,
+        },
+        {
+          origin: { x: x0, y: leg.depthCm, z: mz1 },
+          widthDir: { x: 1, y: 0, z: 0 },
+          heightDir: { x: 0, y: 0, z: -1 },
+          width: module.width,
+          height: mezzanine.heightCm,
+        },
+        { x0, y0: 0, z0: z1, x1: x0 + module.width, y1: leg.depthCm, z1: mz1 },
+        "main",
+        rowStart,
+        rowEnd,
+        module.width,
+        rowIndex,
+      );
+    }
   }
   for (const [rowIndex, { module, x0 }] of upperSide.entries()) {
     const z1 = upperZ0 + module.height;
@@ -2548,18 +3488,139 @@ export function buildAxonometricScene(
       width: module.width,
       height: module.height,
     };
+    const neighbors = upperTallSide.get(module.id);
+    const rowStart = rowStartOf(module.id, "side", "upper") && !neighbors?.left;
+    const rowEnd = rowEndOf(module.id, "side", "upper") && !neighbors?.right;
     addModuleFaces(
       module,
       frame,
       { x0: 0, y0, z0: upperZ0, x1: module.depth, y1: y0 + module.width, z1 },
       "upper",
       "side",
-      rowStartOf(module.id, "side", "upper"),
-      rowEndOf(module.id, "side", "upper"),
+      rowStart,
+      rowEnd,
       module.width,
       module.height,
       rowIndex,
     );
+    const mezzanine = mezzanineGeometry(config, module);
+    const leg = mezzanine?.legs[0];
+    if (mezzanine && leg) {
+      const mz1 = z1 + mezzanine.heightCm;
+      addMezzanineFaces(
+        module,
+        {
+          ...module,
+          type: "wall",
+          width: module.width,
+          height: mezzanine.heightCm,
+          depth: leg.depthCm,
+          shelves: mezzanine.shelves,
+          builtInHood: undefined,
+          upperFill: undefined,
+          storageZones: undefined,
+          mezzanine: undefined,
+        },
+        {
+          origin: { x: leg.depthCm, y: y0, z: mz1 },
+          widthDir: { x: 0, y: 1, z: 0 },
+          heightDir: { x: 0, y: 0, z: -1 },
+          width: module.width,
+          height: mezzanine.heightCm,
+        },
+        {
+          x0: 0,
+          y0,
+          z0: z1,
+          x1: leg.depthCm,
+          y1: y0 + module.width,
+          z1: mz1,
+        },
+        "side",
+        rowStart,
+        rowEnd,
+        module.width,
+        rowIndex,
+      );
+    }
+  }
+
+  /*
+   * Шов «верхний шкаф — пенал». Пенал глубже верхнего ряда, его фасад
+   * перекрывает обычный зазор. Полосу рисуем на плоскости ВЕРХНЕГО шкафа,
+   * иначе она читается как жирная линия на фасаде пенала.
+   */
+  const addUpperTallSeam = (
+    leg: AxLeg,
+    boundary: number,
+    upperDepth: number,
+    z0: number,
+    z1: number,
+    moduleId: string,
+  ) => {
+    const half = 0.1;
+    const front = upperDepth + panelThicknessCm + 0.04;
+    if (leg === "main") {
+      quad(
+        context,
+        { x: boundary - half, y: front, z: z0 },
+        { x: boundary + half, y: front, z: z0 },
+        { x: boundary + half, y: front, z: z1 },
+        { x: boundary - half, y: front, z: z1 },
+        "seam",
+        5,
+        moduleId,
+      );
+    } else {
+      quad(
+        context,
+        { x: front, y: boundary - half, z: z0 },
+        { x: front, y: boundary + half, z: z0 },
+        { x: front, y: boundary + half, z: z1 },
+        { x: front, y: boundary - half, z: z1 },
+        "seam",
+        5,
+        moduleId,
+      );
+    }
+  };
+  for (const { module, x0 } of upperMain) {
+    const neighbors = upperTallMain.get(module.id);
+    if (!neighbors?.left && !neighbors?.right) continue;
+    const z0 = upperZ0;
+    const z1 = upperZ0 + module.height;
+    if (neighbors.right) {
+      addUpperTallSeam(
+        "main",
+        x0 + module.width,
+        module.depth,
+        z0,
+        z1,
+        module.id,
+      );
+    }
+    if (neighbors.left) {
+      addUpperTallSeam("main", x0, module.depth, z0, z1, module.id);
+    }
+  }
+  for (const { module, x0 } of upperSide) {
+    const neighbors = upperTallSide.get(module.id);
+    if (!neighbors?.left && !neighbors?.right) continue;
+    const z0 = upperZ0;
+    const z1 = upperZ0 + module.height;
+    if (neighbors.right) {
+      addUpperTallSeam(
+        "side",
+        x0 + module.width,
+        module.depth,
+        z0,
+        z1,
+        module.id,
+      );
+    }
+    if (neighbors.left) {
+      addUpperTallSeam("side", x0, module.depth, z0, z1, module.id);
+    }
   }
 
   // ── Столешница: L-плита один раз (без двойного наложения) ─────────────
@@ -2621,6 +3682,19 @@ export function buildAxonometricScene(
   const sideHoles = sideFloorModules
     .map(({ module, x0 }) => sideSinkCutout(module, cornerSide + x0))
     .filter((item): item is PlanCutout => item !== null);
+  /* Мойка, врезанная в угловой модуль: вырез в столешнице на длинной ноге. */
+  const cornerSinkPlan =
+    corner?.cornerSink === true ? resolveCornerSink(config, corner) : null;
+  const cornerSinkCut =
+    cornerSinkPlan?.fits === true
+      ? cornerSinkCutoutRect(cornerSinkPlan, mainDepthTop, sideDepthTop)
+      : null;
+  if (cornerSinkCut && cornerSinkPlan?.leg === "main") {
+    mainHoles.push(cornerSinkCut);
+  }
+  if (cornerSinkCut && cornerSinkPlan?.leg === "side") {
+    sideHoles.push(cornerSinkCut);
+  }
   if (hasCorner) {
     addCountertopRect(
       context,
@@ -2632,6 +3706,7 @@ export function buildAxonometricScene(
       md,
       counterBottomZ,
       counterTopZ,
+      cornerSinkCut ? [cornerSinkCut] : [],
     );
   }
   const mainRuns: Array<[number, number]> = [];
@@ -2778,6 +3853,29 @@ export function buildAxonometricScene(
       );
     }
   }
+  /* Чаша и смеситель угловой мойки — один раз, на вычисленной ноге. */
+  if (corner && cornerSinkPlan && cornerSinkCut) {
+    addSinkBasin(context, cornerSinkCut, counterTopZ, 18, corner.id);
+    if (cornerSinkPlan.leg === "main") {
+      addFaucet(
+        context,
+        "main",
+        (cornerSinkCut.x0 + cornerSinkCut.x1) / 2,
+        2,
+        counterTopZ + 0.06,
+        corner.id,
+      );
+    } else {
+      addFaucet(
+        context,
+        "side",
+        2,
+        (cornerSinkCut.y0 + cornerSinkCut.y1) / 2,
+        counterTopZ + 0.06,
+        corner.id,
+      );
+    }
+  }
 
   // ── Цоколь и опоры ───────────────────────────────────────────────────
   /*
@@ -2841,23 +3939,8 @@ export function buildAxonometricScene(
    */
   {
     const supportPlan = computeSupports(config);
-    const legSizeCm = 3.2;
     const addLeg = (x: number, y: number, moduleId: string) => {
-      const half = legSizeCm / 2;
-      addBoxFaces(
-        context,
-        {
-          x0: x - half,
-          x1: x + half,
-          y0: y - half,
-          y1: y + half,
-          z0: 0,
-          z1: baseGapCm,
-        },
-        "support",
-        7,
-        moduleId,
-      );
+      addSupportLeg(context, x, y, baseGapCm, "support", 7, moduleId);
     };
     for (const entry of supportPlan.modules) {
       if (entry.excluded) continue;
@@ -2875,7 +3958,7 @@ export function buildAxonometricScene(
             addLeg(x, depth / 2, entry.moduleId);
           } else {
             addLeg(x, inset, entry.moduleId);
-            addLeg(x, depth - inset, entry.moduleId);
+            addLeg(x, frontSupportCenter(depth, inset), entry.moduleId);
           }
         } else if (sidePlacement) {
           const depth = sidePlacement.module.depth;
@@ -2888,7 +3971,30 @@ export function buildAxonometricScene(
             addLeg(depth / 2, y, entry.moduleId);
           } else {
             addLeg(inset, y, entry.moduleId);
-            addLeg(depth - inset, y, entry.moduleId);
+            addLeg(frontSupportCenter(depth, inset), y, entry.moduleId);
+          }
+        }
+      }
+      /*
+       * Вторая нога углового модуля: опоры идут вдоль стороны B,
+       * начиная после основной ноги (y = tm).
+       */
+      if (placement && entry.sidePositions.length > 0) {
+        const parentModule = placement.module;
+        const B = parentModule.cornerSide ?? parentModule.width;
+        const tm = Math.min(parentModule.depth, B);
+        const sideDepth = Math.min(sideFloorDepth, parentModule.width);
+        const inset = Math.min(
+          LEG_FRONT_INSET_CM,
+          Math.max(1, sideDepth / 4),
+        );
+        for (const position of entry.sidePositions) {
+          const y = tm + position.x;
+          if (position.single) {
+            addLeg(sideDepth / 2, y, entry.moduleId);
+          } else {
+            addLeg(inset, y, entry.moduleId);
+            addLeg(frontSupportCenter(sideDepth, inset), y, entry.moduleId);
           }
         }
       }
@@ -2898,45 +4004,220 @@ export function buildAxonometricScene(
   // ── Подсветка верхнего ряда ───────────────────────────────────────────
   if (config.underCabinetLighting) {
     const led = ledVisual(config.lighting);
-    /*
-     * Профиль стоит в глубине шкафа:
-     *  - накладной/врезной — на середине глубины дна;
-     *  - угловой — в углу стены и дна.
-     * Полоса видна снизу/с фасада; источник света — там же.
-     */
-    const ledBottomZ = upperBottomZ - Math.max(0.12, led.protrudeCm);
-    const stripH = upperBottomZ - ledBottomZ;
-    const stripDepth = (depth: number) =>
-      Math.max(0.35, depth * led.depthFactor);
+    const profile3d = ledProfile3d(config.lighting);
     const camera = context.camera;
-    /*
-     * Светильник — не голая лента: алюминиевый профиль с рамкой и
-     * плафоном-рассеивателем. Рамка 1.2 мм, внутри — светящийся плафон.
-     */
-    const addLedRun = (points: Vec3[], moduleId: string) => {
-      const [p0, p1, p2, p3] = points;
-      const u = { x: p1.x - p0.x, y: p1.y - p0.y, z: p1.z - p0.z };
-      const v = { x: p3.x - p0.x, y: p3.y - p0.y, z: p3.z - p0.z };
-      const lu = Math.hypot(u.x, u.y, u.z) || 1;
-      const lv = Math.hypot(v.x, v.y, v.z) || 1;
-      const inset = Math.min(0.12, lu * 0.2, lv * 0.2);
-      if (inset <= 0.01) return;
-      const ux = (u.x / lu) * inset;
-      const uy = (u.y / lu) * inset;
-      const uz = (u.z / lu) * inset;
-      const vx = (v.x / lv) * inset;
-      const vy = (v.y / lv) * inset;
-      const vz = (v.z / lv) * inset;
-      const i0 = { x: p0.x + ux + vx, y: p0.y + uy + vy, z: p0.z + uz + vz };
-      const i1 = { x: p1.x - ux + vx, y: p1.y - uy + vy, z: p1.z - uz + vz };
-      const i2 = { x: p2.x - ux - vx, y: p2.y - uy - vy, z: p2.z - uz - vz };
-      const i3 = { x: p3.x + ux - vx, y: p3.y + uy - vy, z: p3.z + uz - vz };
-      addFace(context, [i0, i1, i2, i3], "led", 8, moduleId);
-      addFace(context, [p0, p1, i1, i0], "ledProfile", 8, moduleId);
-      addFace(context, [p1, p2, i2, i1], "ledProfile", 8, moduleId);
-      addFace(context, [p2, p3, i3, i2], "ledProfile", 8, moduleId);
-      addFace(context, [p3, p0, i0, i3], "ledProfile", 8, moduleId);
+    const z0 = upperBottomZ;
+
+    interface SectionPoint {
+      /** Смещение от точки монтажа в сторону комнаты, см. */
+      d: number;
+      /** Смещение от дна шкафа по высоте, см. */
+      dz: number;
+    }
+    interface SectionSpec {
+      points: SectionPoint[];
+      /** Индексы рёбер (a → b), которые являются светящимся диффузором. */
+      diffuserEdges: number[];
+    }
+
+    const sectionFor = (): SectionSpec => {
+      const half = profile3d.widthCm / 2;
+      switch (config.lighting.profile) {
+        case "recessed":
+          /*
+           * Врезной: корпус утоплен в дно, снаружи только тёмный паз и
+           * opal-линия заподлицо. Ничего не выступает ниже дна шкафа.
+           */
+          return {
+            points: [
+              { d: -half, dz: -0.01 },
+              { d: half, dz: -0.01 },
+              { d: half, dz: -profile3d.heightCm },
+              { d: -half, dz: -profile3d.heightCm },
+            ],
+            diffuserEdges: [],
+          };
+        case "corner":
+          /* Угловой: треугольник в углу стена–дно, светится гипотенуза 45°. */
+          return {
+            points: [
+              { d: 0, dz: 0 },
+              { d: 0, dz: -profile3d.heightCm },
+              { d: profile3d.widthCm, dz: 0 },
+            ],
+            diffuserEdges: [1],
+          };
+        case "surface":
+        default: {
+          /*
+           * Накладной: U-канал с передней фаской 45°. Светящаяся грань —
+           * фаска; сверху корпус прижат к дну шкафа.
+           */
+          const chamfer = Math.min(profile3d.chamferCm, profile3d.heightCm);
+          const frontBottom = Math.max(0, half - 0.5);
+          return {
+            points: [
+              { d: -half, dz: 0 },
+              { d: half, dz: 0 },
+              { d: half, dz: -(profile3d.heightCm - chamfer) },
+              { d: frontBottom, dz: -profile3d.heightCm },
+              { d: -half, dz: -profile3d.heightCm },
+            ],
+            diffuserEdges: [2],
+          };
+        }
+      }
     };
+    const section = sectionFor();
+
+    const worldPoint = (
+      run: AxLedRun,
+      along: number,
+      point: SectionPoint,
+    ): Vec3 =>
+      run.axis === "x"
+        ? { x: along, y: run.mount + point.d, z: run.z + point.dz }
+        : { x: run.mount + point.d, y: along, z: run.z + point.dz };
+
+    let area2 = 0;
+    for (let index = 0; index < section.points.length; index += 1) {
+      const a = section.points[index];
+      const b = section.points[(index + 1) % section.points.length];
+      area2 += a.d * b.dz - b.d * a.dz;
+    }
+
+    const outwardNormal = (index: number): SectionPoint => {
+      const a = section.points[index];
+      const b = section.points[(index + 1) % section.points.length];
+      const dd = b.d - a.d;
+      const dz = b.dz - a.dz;
+      const length = Math.hypot(dd, dz) || 1;
+      /* CCW — правая нормаль, CW — левая. */
+      const sign = area2 >= 0 ? 1 : -1;
+      return { d: (dz / length) * sign, dz: (-dd / length) * sign };
+    };
+
+    const addRunQuad = (
+      run: AxLedRun,
+      a: SectionPoint,
+      b: SectionPoint,
+      role: AxFaceRole,
+      desired: Vec3,
+    ) => {
+      addOrientedFace(
+        context,
+        [
+          worldPoint(run, run.start, a),
+          worldPoint(run, run.end, a),
+          worldPoint(run, run.end, b),
+          worldPoint(run, run.start, b),
+        ],
+        desired,
+        role,
+        8,
+        run.moduleId,
+      );
+    };
+
+    const addRunHorizontal = (
+      run: AxLedRun,
+      d0: number,
+      d1: number,
+      dz: number,
+      role: AxFaceRole,
+      desiredZ: number,
+    ) => {
+      addOrientedFace(
+        context,
+        [
+          worldPoint(run, run.start, { d: d0, dz }),
+          worldPoint(run, run.end, { d: d0, dz }),
+          worldPoint(run, run.end, { d: d1, dz }),
+          worldPoint(run, run.start, { d: d1, dz }),
+        ],
+        { x: 0, y: 0, z: desiredZ },
+        role,
+        8,
+        run.moduleId,
+      );
+    };
+
+    const addRunCaps = (run: AxLedRun) => {
+      if (section.points.length < 3) return;
+      const cap = (along: number, sign: number) => {
+        const points = section.points.map((point) =>
+          worldPoint(run, along, point),
+        );
+        const desired: Vec3 =
+          run.axis === "x"
+            ? { x: sign, y: 0, z: 0 }
+            : { x: 0, y: sign, z: 0 };
+        addOrientedFace(
+          context,
+          points,
+          desired,
+          "ledProfile",
+          8,
+          run.moduleId,
+        );
+      };
+      cap(run.end, 1);
+      /* Стартовый торец углового прогона уходит в стык с другой ногой. */
+      if (run.leg !== "corner") cap(run.start, -1);
+    };
+
+    const addRun = (run: AxLedRun) => {
+      /* Вырожденный прогон не даёт ни геометрии, ни света. */
+      if (run.end - run.start <= 0.5) return;
+      ledRuns.push(run);
+      if (config.lighting.profile === "recessed") {
+        const half = profile3d.widthCm / 2;
+        const diffuser = profile3d.diffuserWidthCm / 2;
+        addRunHorizontal(run, -half, half, -0.01, "ledProfile", -1);
+        addRunHorizontal(
+          run,
+          -diffuser,
+          diffuser,
+          profile3d.diffuserOffsetZ,
+          "led",
+          -1,
+        );
+        return;
+      }
+      if (config.lighting.profile === "corner") {
+        const normal = outwardNormal(1);
+        addRunQuad(
+          run,
+          section.points[1],
+          section.points[2],
+          "led",
+          run.axis === "x"
+            ? { x: 0, y: normal.d, z: normal.dz }
+            : { x: normal.d, y: 0, z: normal.dz },
+        );
+        addRunCaps(run);
+        return;
+      }
+      for (let index = 0; index < section.points.length; index += 1) {
+        /* Верхняя грань прижата к дну шкафа — не рисуем, чтобы не z-fight. */
+        if (index === 0) continue;
+        const normal = outwardNormal(index);
+        addRunQuad(
+          run,
+          section.points[index],
+          section.points[(index + 1) % section.points.length],
+          section.diffuserEdges.includes(index) ? "led" : "ledProfile",
+          run.axis === "x"
+            ? { x: 0, y: normal.d, z: normal.dz }
+            : { x: normal.d, y: 0, z: normal.dz },
+        );
+      }
+      addRunCaps(run);
+    };
+
+    const mountFor = (depth: number, factor: number) =>
+      Math.max(0.35, depth * factor);
+
     for (const { module, x0 } of upperMain) {
       if (module.builtInHood === true) continue;
       if (module.type === "wallCorner") {
@@ -2944,58 +4225,75 @@ export function buildAxonometricScene(
         const B = module.cornerSide ?? module.width;
         const tm = Math.min(mainUpperDepth, B);
         const ts = Math.min(sideUpperDepth, A);
-        const y = stripDepth(tm);
-        const xSide = stripDepth(ts);
-        if (!camera || camera.y > y) {
-          addLedRun(
-            [
-              { x: ts, y, z: ledBottomZ },
-              { x: A, y, z: ledBottomZ },
-              { x: A, y, z: ledBottomZ + stripH },
-              { x: ts, y, z: ledBottomZ + stripH },
-            ],
-            module.id,
-          );
-        }
-        if (!camera || camera.x > xSide) {
-          addLedRun(
-            [
-              { x: xSide, y: tm, z: ledBottomZ },
-              { x: xSide, y: B, z: ledBottomZ },
-              { x: xSide, y: B, z: ledBottomZ + stripH },
-              { x: xSide, y: tm, z: ledBottomZ + stripH },
-            ],
-            module.id,
-          );
-        }
+        const mainMount = mountFor(tm, profile3d.mountFactor);
+        const sideMount = mountFor(ts, profile3d.mountFactor);
+        const half = profile3d.widthCm / 2;
+        /*
+         * Накладной/врезной стыкуются «впритык» по внешним габаритам
+         * профиля (без наложения копланарных граней), угловой — сходится
+         * в самой точке угла.
+         */
+        const mainStart =
+          config.lighting.profile === "corner"
+            ? sideMount
+            : Math.max(0, sideMount - half);
+        const sideStart =
+          config.lighting.profile === "corner"
+            ? mainMount
+            : Math.max(0, mainMount + half);
+        const mainRun: AxLedRun = {
+          id: `${module.id}:main`,
+          moduleId: module.id,
+          leg: "corner",
+          axis: "x",
+          start: mainStart,
+          end: A,
+          mount: mainMount,
+          z: z0,
+          profile: config.lighting.profile,
+        };
+        const sideRun: AxLedRun = {
+          id: `${module.id}:side`,
+          moduleId: module.id,
+          leg: "corner",
+          axis: "y",
+          start: sideStart,
+          end: B,
+          mount: sideMount,
+          z: z0,
+          profile: config.lighting.profile,
+        };
+        if (!camera || camera.y > mainRun.mount) addRun(mainRun);
+        if (!camera || camera.x > sideRun.mount) addRun(sideRun);
         continue;
       }
-      const y = stripDepth(module.depth);
-      if (camera && camera.y <= y) continue;
-      addLedRun(
-        [
-          { x: x0, y, z: ledBottomZ },
-          { x: x0 + module.width, y, z: ledBottomZ },
-          { x: x0 + module.width, y, z: ledBottomZ + stripH },
-          { x: x0, y, z: ledBottomZ + stripH },
-        ],
-        module.id,
-      );
+      const run: AxLedRun = {
+        id: `${module.id}:main`,
+        moduleId: module.id,
+        leg: "main",
+        axis: "x",
+        start: x0,
+        end: x0 + module.width,
+        mount: mountFor(module.depth, profile3d.mountFactor),
+        z: z0,
+        profile: config.lighting.profile,
+      };
+      if (!camera || camera.y > run.mount) addRun(run);
     }
     for (const { module, x0 } of upperSide) {
       if (module.builtInHood === true) continue;
-      const y0 = x0;
-      const x = stripDepth(module.depth);
-      if (camera && camera.x <= x) continue;
-      addLedRun(
-        [
-          { x, y: y0, z: ledBottomZ },
-          { x, y: y0 + module.width, z: ledBottomZ },
-          { x, y: y0 + module.width, z: ledBottomZ + stripH },
-          { x, y: y0, z: ledBottomZ + stripH },
-        ],
-        module.id,
-      );
+      const run: AxLedRun = {
+        id: `${module.id}:side`,
+        moduleId: module.id,
+        leg: "side",
+        axis: "y",
+        start: x0,
+        end: x0 + module.width,
+        mount: mountFor(module.depth, profile3d.mountFactor),
+        z: z0,
+        profile: config.lighting.profile,
+      };
+      if (!camera || camera.x > run.mount) addRun(run);
     }
 
     /*
@@ -3003,7 +4301,7 @@ export function buildAxonometricScene(
      * тонкая полоса ленты видна только вблизи, а пятно на стене/плитке
      * показывает цвет и яркость выбранного варианта.
      */
-    const washBottom = counterTopZ + countertopCm - 0.8;
+    const washBottom = counterTopZ + 0.2;
     const washTop = upperBottomZ;
     const washAlpha = led.wallWashOpacity;
     if (washTop - washBottom > 2 && washAlpha > 0.01) {
@@ -3024,24 +4322,26 @@ export function buildAxonometricScene(
         if (module.type === "wallCorner") {
           const A = module.width;
           const B = module.cornerSide ?? module.width;
-          const tm = Math.min(mainUpperDepth, B);
-          const ts = Math.min(sideUpperDepth, A);
+          /*
+           * Угловой модуль светит и в сам угол: иначе под ним остаётся
+           * полоса плитки в 35 см, которая читается как тень.
+           */
           addWash(
             [
-              { x: ts, y: wallMain, z: washBottom },
+              { x: 0, y: wallMain, z: washBottom },
               { x: A, y: wallMain, z: washBottom },
               { x: A, y: wallMain, z: washTop },
-              { x: ts, y: wallMain, z: washTop },
+              { x: 0, y: wallMain, z: washTop },
             ],
             module.id,
           );
           if (sideVisible) {
             addWash(
               [
-                { x: wallSide, y: tm, z: washBottom },
+                { x: wallSide, y: 0, z: washBottom },
                 { x: wallSide, y: B, z: washBottom },
                 { x: wallSide, y: B, z: washTop },
-                { x: wallSide, y: tm, z: washTop },
+                { x: wallSide, y: 0, z: washTop },
               ],
               module.id,
             );
@@ -3076,114 +4376,76 @@ export function buildAxonometricScene(
     }
 
     /*
-     * Пятно на столешнице. Положение и ширина зависят от профиля:
-     *  - накладной/врезной — от середины глубины к комнате;
-     *  - угловой — узкая полоса у стены.
+     * Пятно на столешнице. В отличие от прежней версии, оно всегда идёт от
+     * стены до передней кромки: иначе у стены оставалась незасвеченная
+     * полоса, которая читалась как тень. Пик пятна — под профилем.
      */
-    const counterZ = counterTopZ + 0.15;
+    const counterZ = counterTopZ + 0.25;
     const counterAlpha = led.counterWashOpacity;
     if (counterAlpha > 0.01) {
-      const addCounter = (
-        points: Vec3[],
-        axis: "x" | "y",
-        moduleId: string,
-      ) => {
-        const face = addFace(context, points, "ledCounter", 10, moduleId);
+      const addCounter = (run: AxLedRun, depth: number) => {
+        /*
+         * Угловой модуль: пятно продолжается в сам угол, иначе внутренний
+         * квадрат столешницы остаётся тёмным и читается как тень. Обе ноги
+         * дают наложение, как и на остальной внутренней части L.
+         */
+        const start = run.leg === "corner" ? 0 : run.start;
+        const face = addFace(
+          context,
+          run.axis === "x"
+            ? [
+                { x: start, y: 0, z: counterZ },
+                { x: run.end, y: 0, z: counterZ },
+                { x: run.end, y: depth, z: counterZ },
+                { x: start, y: depth, z: counterZ },
+              ]
+            : [
+                { x: 0, y: start, z: counterZ },
+                { x: 0, y: run.end, z: counterZ },
+                { x: depth, y: run.end, z: counterZ },
+                { x: depth, y: start, z: counterZ },
+              ],
+          "ledCounter",
+          10,
+          run.moduleId,
+        );
         face.overlay = true;
         face.alpha = counterAlpha;
         face.alphaGradient = [counterAlpha, 0.004];
-        face.washAxis = axis;
+        face.washAxis = run.axis;
+        face.washPeak = Math.min(
+          1,
+          Math.max(0, run.mount / Math.max(1, depth)),
+        );
         face.excludeFromBBox = true;
+        /*
+         * Вырез мойки: засветка не должна висеть над чашей — ни в 3D, ни в 2D
+         * (растеризатор пропускает пиксели внутри hole).
+         */
+        const faceX0 = run.axis === "x" ? start : 0;
+        const faceX1 = run.axis === "x" ? run.end : depth;
+        const faceY0 = run.axis === "x" ? 0 : start;
+        const faceY1 = run.axis === "x" ? depth : run.end;
+        const holes = run.axis === "x" ? mainHoles : sideHoles;
+        const cut = holes.find(
+          (rect) =>
+            Math.min(faceX1, rect.x1) - Math.max(faceX0, rect.x0) > 1e-6 &&
+            Math.min(faceY1, rect.y1) - Math.max(faceY0, rect.y0) > 1e-6,
+        );
+        if (cut) {
+          face.hole = {
+            x0: Math.max(faceX0, cut.x0),
+            x1: Math.min(faceX1, cut.x1),
+            y0: Math.max(faceY0, cut.y0),
+            y1: Math.min(faceY1, cut.y1),
+          };
+        }
       };
       const mainVisible = !camera || camera.y > 0.2;
       const sideVisible = !camera || camera.x > 0.2;
-      const poolMain = (start: number) => {
-        const end = Math.min(
-          mainDepthTop,
-          start + led.counterWashWidthCm,
-        );
-        return end - start > 2 ? end : null;
-      };
-      const poolSide = (start: number) => {
-        const end = Math.min(
-          sideDepthTop,
-          start + led.counterWashWidthCm,
-        );
-        return end - start > 2 ? end : null;
-      };
-      for (const { module, x0 } of upperMain) {
-        if (module.builtInHood === true) continue;
-        if (module.type === "wallCorner") {
-          const A = module.width;
-          const B = module.cornerSide ?? module.width;
-          const tm = Math.min(mainUpperDepth, B);
-          const ts = Math.min(sideUpperDepth, A);
-          if (mainVisible) {
-            const start = stripDepth(tm);
-            const end = poolMain(start);
-            if (end !== null) {
-              addCounter(
-                [
-                  { x: ts, y: start, z: counterZ },
-                  { x: A, y: start, z: counterZ },
-                  { x: A, y: end, z: counterZ },
-                  { x: ts, y: end, z: counterZ },
-                ],
-                "y",
-                module.id,
-              );
-            }
-          }
-          if (sideVisible) {
-            const start = stripDepth(ts);
-            const end = poolSide(start);
-            if (end !== null) {
-              addCounter(
-                [
-                  { x: start, y: tm, z: counterZ },
-                  { x: start, y: B, z: counterZ },
-                  { x: end, y: B, z: counterZ },
-                  { x: end, y: tm, z: counterZ },
-                ],
-                "x",
-                module.id,
-              );
-            }
-          }
-          continue;
-        }
-        if (!mainVisible) continue;
-        const start = stripDepth(module.depth);
-        const end = poolMain(start);
-        if (end === null) continue;
-        addCounter(
-          [
-            { x: x0, y: start, z: counterZ },
-            { x: x0 + module.width, y: start, z: counterZ },
-            { x: x0 + module.width, y: end, z: counterZ },
-            { x: x0, y: end, z: counterZ },
-          ],
-          "y",
-          module.id,
-        );
-      }
-      if (sideVisible) {
-        for (const { module, x0 } of upperSide) {
-          if (module.builtInHood === true) continue;
-          const start = stripDepth(module.depth);
-          const end = poolSide(start);
-          if (end === null) continue;
-          addCounter(
-            [
-              { x: start, y: x0, z: counterZ },
-              { x: start, y: x0 + module.width, z: counterZ },
-              { x: end, y: x0 + module.width, z: counterZ },
-              { x: end, y: x0, z: counterZ },
-            ],
-            "x",
-            module.id,
-          );
-        }
+      for (const run of ledRuns) {
+        if (run.axis === "x" && mainVisible) addCounter(run, mainDepthTop);
+        if (run.axis === "y" && sideVisible) addCounter(run, sideDepthTop);
       }
     }
   }
@@ -3572,6 +4834,12 @@ export function buildAxonometricScene(
     );
   }
 
+  /*
+   * Тёмные полосы в зазорах: один проход по готовым панелям, чтобы полосы
+   * появлялись только между реальными фасадами, а не по внешнему контуру.
+   */
+  addFacadeGapStrips(context, panelThicknessCm + REVEAL_FRONT_OFFSET_CM);
+
   // ── Сортировка отрисовки: дальние → ближние ──────────────────────────
   context.faces.sort((a, b) => a.depth - b.depth || a.order - b.order);
 
@@ -3702,6 +4970,7 @@ export function buildAxonometricScene(
     modules,
     dimensions,
     countertopRects,
+    ledRuns,
     geometryBBox,
     bbox: dimBBox,
     angleDeg: view.azimuthDeg,

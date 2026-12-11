@@ -1,5 +1,206 @@
 # PROJECT_BACKLOG
 
+## Stage 11 / SUPPORTS-CORNER — вторая нога (2026-12-11)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| SC-01 | Расчёт стороны B | **DONE** | `ModuleSupports.sidePositions`, длина `B − tm`; `computeSupports` + v1 `supportPlanned` |
+| SC-02 | Визуал | **DONE** | 3D `axonometric` и 2D `KitchenScene` (стена B) |
+| SC-03 | Проверка | **DONE** | `supports.test` 9 PASS, `axonometric` 90 PASS, полный serial 1915 PASS; build PASS; Docker health 200 |
+
+---
+
+## Stage 11 / APPLIANCES — техника и мусорный модуль (2026-12-10)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| AP-01 | Типы и пресеты | **DONE** | `dishwasher` 45/60, `washingMachine` 60, `underFridge` 60, `waste` 40–60 / 1–2 корзины |
+| AP-02 | Расчёт техники | **DONE** | Только мебельный фасад; без корпуса/ХДФ/полок/петель/ножек; `ownSupports` |
+| AP-03 | Мусорный модуль | **DONE** | Полный корпус, фасад, направляющие, механизм 1000 ₽, монтаж |
+| AP-04 | Цены/работы | **DONE** | ПММ 1000, стиральная 1000, холодильник 800, мусор 500; позже правятся в админке |
+| AP-05 | UI/2D/3D | **DONE** | Карточки, фиксированные ширины, корзины, проём+фасад, контейнеры |
+| AP-06 | Проверка | **DONE** | 1914 PASS, 4 skip; typecheck/lint/build PASS |
+| AP-07 | Docker | **BLOCKED** | Docker daemon зависает на `node:22-alpine`; текущий контейнер не обновлён |
+
+---
+
+## Stage 11 / MATERIALS-MEZZANINE — уровень «Антресоль» (2026-12-10)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| MM-01 | Уровень материалов | **DONE** | `KitchenMaterialLevel` + `mezzanine`, подпись «Антресоль», схема `levelFinishes.mezzanine` |
+| MM-02 | Расчёт | **DONE** | v2 и v1 считают ЛДСП/кромку/фасад антресоли по ставкам уровня; родитель остаётся `upper` |
+| MM-03 | Визуал | **DONE** | 2D-градиенты, план, 3D/растр через `AxFace.materialLevel` |
+| MM-04 | Проверка | **DONE** | 1908 PASS, 4 skip; typecheck/lint/build PASS; Docker health 200 |
+| MM-05 | Legacy | **OPEN** | `pricing.ts` не поддерживает `levelFinishes` вообще; при необходимости — отдельная задача |
+
+---
+
+## Stage 11 / MEZZANINE-AUDIT — аудит расчёта (2026-12-10)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| MZA-01 | Аудит компонентов | **DONE** | Проверены корпус, ХДФ, кромка, фасад, петли, ручки, полки, крепёж, раскрой, работы; v2 корректен |
+| MZA-02 | Перерасчёт второй ноги | **FIXED** | `widthCm` стороны B = `B − tm`; исправлены v2/v1/legacy и раскрой |
+| MZA-03 | Точный тест | **DONE** | Дельта `carcass`/`hdf`/`shelves`/`doors` сверяется с формулой для угла 90×110, 45/40 |
+| MZA-04 | Решения владельца | **PARTIAL** | Угол — **два корпуса** (4 боковины), закреплено тестом `panels +8`. Остаются: v1/legacy ХДФ+кромка; `moduleCount`/`complexity`; отдельная строка в цене/составе |
+
+---
+
+## Stage 11 / MEZZANINE-CORNER — шов угловой антресоли (2026-12-10)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| MZC-01 | Отступ створок | **DONE** | `addMezzanineFaces` принимает `startGapCm`; обе ноги угла отодвинуты на `t + 1 мм`, как `wallCorner` |
+| MZC-02 | Диагональный шов | **DONE** | Полоса 2 мм с `frontOffset`, `gapLine` и внутренние швы по низу/верху |
+| MZC-03 | Проверка | **DONE** | Тест на `reveal`/`gapLine`/панели; полный serial `vitest` 1904 PASS, 4 skip; typecheck/lint/build PASS; Docker health 200 |
+
+---
+
+## Stage 11 / MEZZANINE-DEPTH — общая глубина (2026-12-10)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| MZD-01 | Общий ползунок | **DONE** | `mezzanineDepthRange` и `withMezzanineDepthForAll`: общая глубина для всех антресолей; A/B угла раздельно |
+| MZD-02 | UI | **DONE** | Ползунок в карточке помечен «все шкафы» / «все углы»; полки остались индивидуальными |
+| MZD-03 | Проверка | **DONE** | `mezzanine.test` 20 PASS; полный serial `vitest` 1904 PASS, 4 skip; typecheck/lint/build PASS; Docker health 200 |
+
+---
+
+## Stage 11 / MEZZANINE-BULK — включение на всех верхних шкафах (2026-12-10)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| MZB-01 | Общий переключатель | **DONE** | `withMezzanineForAll` / `allMezzaninesEnabled`; включает/выключает антресоль на всех `wall`/`wallCorner`, сохраняя глубину и полки |
+| MZB-02 | UI и наследование | **DONE** | Переключатель в «Высоте рядов»; новый верхний шкаф наследует антресоль, если она была на всех |
+| MZB-03 | Проверка | **DONE** | `mezzanine.test` 15 PASS, `KitchenPanel.render.test` 1 PASS; полный serial `vitest` 1902 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS; Docker health 200 |
+
+---
+
+## Stage 11 / MEZZANINE — антресоль над верхним рядом (2026-12-10)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| MZ-DATA | Модель и схема | **DONE** | `KitchenModule.mezzanine` (`depth`, `sideDepth`, `shelves`), `KitchenConfig.ceilingHeightCm`; strict-схема и нормализация старых проектов |
+| MZ-GEO | Геометрия и правила | **DONE** | Новый `mezzanine.ts`: высота = потолок − верх ряда, ширина = ширина родителя, глубина от верхнего ряда до плоскости фасадов нижних, угол — две независимые ноги, вытяжка — от номинального верха |
+| MZ-VALID | Валидация | **DONE** | Потолок, минимальная высота 20 см, диапазон глубины по каждой ноге, только `wall`/`wallCorner`, полки 0–3 |
+| MZ-PRICE-V2 | Расчёт v2 | **DONE** | Корпус ЛДСП 16, ХДФ 3, кромка, фасад, петли, ручки, полки — в существующих строках `kitchen.carcass/hdf/edge/facades/fittings/shelves`; новых тарифов нет |
+| MZ-PRICE-V1 | Расчёт v1 и legacy | **DONE** | `engine.calculateKitchenBreakdown` и `pricing.calculateKitchenPrice` учитывают антресоль теми же ставками; в v1 ХДФ/кромка входят в площадь корпуса |
+| MZ-2D | Фасад 2D | **DONE** | Антресоль над родителем теми же заливками/зазорами/ручками; для угла глубина выбирается по открытой стене |
+| MZ-PLAN | План сверху | **DONE** | Отдельный контур антресоли (прямой или L-угол), глубина может выступать за верхний ряд, bbox плана расширяется |
+| MZ-3D | 3D | **DONE** | Грани строятся тем же `addModuleFaces`, hit-полигоны сливаются в родителя; `room.height` и стена поднимаются до потолка |
+| MZ-UI | Панель | **DONE** | «Высота потолка», переключатель «Антресоль до потолка», глубины по ногам, число полок |
+| MZ-VERIFY | Проверка | **DONE** | `tsc` 0, `eslint` чисто, `vitest` 183 файла / 1897 PASS (3 файла / 4 skip), `next build` PASS; SSR-тесты 2D/плана и геометрия 3D-сцены |
+| MZ-FOLLOW | Админ-инвентаризация | **DONE (решение)** | Отдельная сущность в админ-каталоге не нужна: антресоль не имеет своего `ModulePreset`/`PriceItem` и считается внутри существующих строк корпуса/ХДФ/кромки/фасадов. Витрину не добавляли |
+
+---
+
+## Stage 10 / Block 14 — PRICE WORKSPACE RESTRUCTURE
+
+| ID | Task | Status |
+|---|---|---|
+| S10-B14-01 | «Версии и публикация» без общих таблиц ставок | **DONE** |
+| S10-B14-02 | «Материалы» вместо «Материалы и цены»; `/admin/materials` redirect | **DONE** |
+| S10-B14-03 | Редакторы «Фурнитура и крепёж» и «Освещение» по группам | **DONE** — 40 / 27 строк |
+| S10-B14-04 | «Работы и правила»: работы/операции + правила/состав, без seed-таблиц | **DONE** — 84 строки |
+| S10-B14-05 | Проверки: typecheck/lint/full vitest/nav smoke/live/Docker | **DONE** — 1761 tests, 31/31 nav, health 200 |
+
+---
+
+## Stage 10 / Block 13 — PLINTH SIMPLIFICATION
+
+| ID | Task | Status |
+|---|---|---|
+| S10-B13-01 | ЛДСП-цоколь по декору корпуса + кромка 2 мм того же декора | **DONE** |
+| S10-B13-02 | МДФ ПВХ 16 мм по цвету фасадов; убрать «Эмаль матовая» из выбора | **DONE** |
+| S10-B13-03 | В админке «Цоколь» оставить только пластик (2 строки) | **DONE** |
+| S10-B13-04 | Проверки: typecheck/lint/full vitest/nav smoke/live/Docker | **DONE** — 1761 tests, 26/26 nav, health 200 |
+
+---
+
+## Stage 10 / Block 12 — ARCHIVE TAB
+
+| ID | Task | Status |
+|---|---|---|
+| S10-B12-01 | Убрать архивный МДФ из действующих категорий | **DONE** |
+| S10-B12-02 | Добавить вкладку «Архив» со всеми скрытыми/legacy-вариантами | **DONE** — 123 строки |
+| S10-B12-03 | В действующих категориях оставить только актуальные декоры | **DONE** — 157 строк |
+| S10-B12-04 | Проверки: typecheck/lint/full vitest/live/Docker | **DONE** — 1760 tests, 0 empty, health 200 |
+
+---
+
+## Stage 10 / Block 11 — WARNING CONTRAST
+
+| ID | Task | Status |
+|---|---|---|
+| S10-B11-01 | Контраст предупреждений в светлой/тёмной теме | **DONE** — `.notice-warning` |
+| S10-B11-02 | Убрать дублирующую плашку на странице материалов | **DONE** |
+| S10-B11-03 | Проверки и пересборка Docker | **DONE** — typecheck/lint PASS, health 200 |
+
+---
+
+## Stage 10 / Block 10 — MATERIAL VARIANT PRICES
+
+| ID | Task | Status |
+|---|---|---|
+| S10-B10-01 | Список всех материальных вариантов из content (ЛДСП/МДФ/МДФ ПВХ/столешницы/цоколь/кромка) | **DONE** — 277 строк; кромка 15 LDSP × 0,4/1/2 |
+| S10-B10-02 | Страница `/admin/prices/materials` с категориями, поиском и inline-ценами | **DONE** |
+| S10-B10-03 | Хранение override в `rules.materialPrices`, API, fallback на базовую ставку | **DONE** |
+| S10-B10-04 | Движки v2/v1 читают override; diff построчно | **DONE** |
+| S10-B10-05 | Проверки: typecheck/lint/full vitest/nav smoke/live-цены/Docker | **DONE** — 1760 tests, 25/25 nav, 0 пустых цен, health 200 |
+
+---
+
+## Stage 10 / Block 9 — PROJECT ECONOMICS AUTOFILL
+
+| ID | Task | Status |
+|---|---|---|
+| S10-B9-01 | Автозаполнение клиента/телефона в «Фактической экономике» из связанной заявки | **DONE** — project snapshot → lead phone → lead contact |
+| S10-B9-02 | Выровнять поля формы экономики (2 колонки, 3 ряда) | **DONE** |
+| S10-B9-03 | Проверки: typecheck / lint / full vitest / nav smoke / Docker rebuild | **DONE** — 1752 tests, 19/19 nav (prefill + alignment), health 200 |
+
+---
+
+## Stage 10 / Block 8 — ALL BACK BRANCHES + NAV SMOKE
+
+| ID | Task | Status |
+|---|---|---|
+| S10-B8-01 | Перевести все локальные возвраты на `BackLink` (заявка, инспектор, правила, модули, QA, подстраницы проекта) | **DONE** |
+| S10-B8-02 | Добавить nav-smoke 17 переходов и починить redirect URI в smoke-харнессе | **DONE** |
+| S10-B8-03 | Проверки: typecheck / lint / full vitest / nav smoke / Docker rebuild | **DONE** — 1750 tests, 17/17 nav, health 200 |
+
+---
+
+## Stage 10 / Block 7 — SMART BACK NAVIGATION
+
+| ID | Task | Status |
+|---|---|---|
+| S10-B7-01 | Возврат на фактическую предыдущую страницу вместо жёсткого раздела | **DONE** — `BackLink` + fallback |
+| S10-B7-02 | Карточка проекта: «← Назад»; шапка админки: «← Назад» | **DONE** |
+| S10-B7-03 | Проверки и пересборка Docker | **DONE** — typecheck/lint/targeted tests PASS, health 200 |
+
+---
+
+## Stage 10 / Block 6 — LEAD STATUS LIFECYCLE
+
+| ID | Task | Status |
+|---|---|---|
+| S10-B6-01 | Расширить статусы заявки по жизненному циклу до «Закрыта» | **DONE** — new…completed, lost, spam |
+| S10-B6-02 | Убрать «Выиграна», «Проиграна» → «Отказ»; legacy `won` → `completed` | **DONE** |
+| S10-B6-03 | Проверки: typecheck / lint / full vitest / rebuild Docker | **DONE** — 1750 passed, контейнер обновлён |
+
+---
+
+## Stage 10 / Block 5 — SINGLE PROJECT STATUS
+
+| ID | Task | Status |
+|---|---|---|
+| S10-B5-01 | Единый источник статуса — `StoredLead.status`; проект отображает статус связанной заявки | **DONE** — helper + карточка + список + дашборд |
+| S10-B5-02 | Убрать второе место изменения статуса (select в карточке проекта, поле в economics API) | **DONE** |
+| S10-B5-03 | Тесты и проверки: typecheck / lint / targeted vitest / build | **DONE** — typecheck/lint/build PASS; full `npm test`: 1748 passed / 4 skipped |
+
+---
+
 ## Stage 9 / Block 1 — CALCULATION AUDIT & TEST COVERAGE BASELINE (diagnostic)
 
 | ID | Task | Status |
@@ -1328,3 +1529,625 @@ Production-код, тесты, конфигурация и структура п
 | P61-VERIFY | Проверка | **DONE** | `axonometric.test.ts` 62 PASS, `threeAdapter.test.ts` 30 PASS, полный `vitest` **157/1697 PASS**, `tsc --noEmit` PASS, `eslint .` PASS, `next build` PASS; CDP front/top :3000 — корпус угла полноразмерный, без ступенек; сервер перезапущен |
 | P62-LED-FIX | Лед-лента как светильник, свет вниз, без «прямых» теней | **DONE** | `materialKey("ledProfile")` → отдельная группа `ledProfile` (алюминий #c9cdd0), а не `metal` — профиль больше не кастит прямоугольные тени; светильник — `spotLight` с целью на 45 см ниже (свет вниз, не в стороны); `surface.protrudeCm` 0.6→1.1 мм, плафон виден снизу/с фасада; тест позиции света/пятна сохранён (середина глубины) |
 | P62-VERIFY | Проверка | **DONE** | `axonometric.test.ts` 62 PASS, `threeAdapter.test.ts` 30 PASS, полный `vitest` **157/1697 PASS**, `tsc --noEmit` PASS, `eslint .` PASS, `next build` PASS; CDP :3000 — светящаяся полоса под шкафом видна, столешница освещена без прямоугольных теней от профиля; сервер перезапущен |
+
+### Phase 4.13: LED 3D — реальный профиль, RectAreaLight, непрерывный угол (2026-12-02)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| P63-LED-3D | Объёмный профиль + линейный свет | **DONE** | `AxLedRun`/`ledRuns`, `ledProfile3d`; сечение: накладной — U-канал с фаской 45°, врезной — заподлицо, угловой — треугольник у стены; смежные прогоны сливаются; `RectAreaLight` вместо `spotLight`, свет вне зеркальной группы; GTAO отключается при LED on; пятно столешницы от стены до кромки с пиком под профилем |
+| P63-CORNER-PROFILE | Все профили под угловым модулем | **DONE** | убран жёсткий `cornerMount()=0.35`: `surface`/`recessed` — `35×0.82=28.7`, `corner` — `35×0.03=1.05`; врезной на угловом модуле остаётся плоским и заподлицо |
+| P63-CORNER-JOINT | Непрерывный светильник в углу | **DONE** | прогоны углового модуля начинаются в точке стыка: `surface`/`recessed` — `sideMount−half` / `mainMount+half` (впритык, без наложения копланарных граней), `corner` — `sideMount`/`mainMount`; стартовый торец углового прогона не рисуется; патч пятна столешницы ограничен `mainRun.start`/`sideRun.start` |
+| P63-VERIFY | Проверка | **DONE** | `axonometric.test.ts` — глубина/видимость/плоскость врезного/стык полос; `threeAdapter.test.ts` — слияние прогона угла (ширина 122.1) и источник на глубине профиля; полный `vitest` **157 файлов / 1708 тестов PASS**, `tsc --noEmit` PASS, `eslint .` PASS, `next build` PASS; CDP :3000 WebGL — surface/recessed/corner в углу непрерывны, без z-fighting; контейнер пересобран |
+
+### Phase 4.14: LED 3D — свет в углу и на мойке (2026-12-02)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| P64-LED-TILE | Плитка под угловым модулем | **DONE** | `axonometric.ts`: засветка фартука `wallCorner` начинается от `0` по обеим стенам (было `ts`/`tm` = 35 см) — тёмная полоса в углу убрана |
+| P64-LED-COUNTER | Пятно на столешнице в углу | **DONE** | пятна прогонов углового модуля продлены до `0` по оси прогона (`run.leg === "corner"`); отдельный патч с `washPeak = 0.02` удалён — он и давал тёмный шов у стыка. Наложение двух ног в углу сохранено (как и на остальной внутренней части L) |
+| P64-LED-UV | Направление градиента пятна | **DONE** | `threeAdapter.ts`: `v` считается по перпендикулярной оси (глубина: `y` для прогона по `x`, `x` для `y`), а не вдоль прогона; совпадает с комментарием «0 — стена, 1 — кромка» |
+| P64-LED-SINK | Пятно над мойкой | **DONE** | вырез хранится в грани (`face.hole`, из `mainHoles`/`sideHoles`): 3D-адаптер режет `ledCounter` на 4 полосы, 2D-растеризатор пропускает пиксели внутри `hole` — квадрат засветки над чашей убран в 3D и 2D. Тест `rasterize.test.ts` приведён к реальной геометрии (вырез вне диагонали, корректные depth) |
+| P64-VERIFY | Проверка | **DONE** | полный `npm run test` **157 файлов / 1715 тестов PASS**, `tsc --noEmit` PASS, `eslint .` PASS, `next build` PASS; `formakub-app-1` пересобран; CDP :3000 WebGL — пятно столешницы идёт по глубине, вырез мойки не закрашен |
+
+### Phase 4.15: 3D пенал с техникой — ручка и зазоры (2026-12-02)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| P65-HANDLE | Убрать ручку из техники | **DONE** | причина: в 3D базовая створка пенала на всю высоту получала вертикальную ручку с центром на линии столешницы — ровно в слоте духовки «верх», и на 1 мм впереди фронта прибора. В 2D ручка уже подавлялась; в 3D добавлено то же условие (`pannal.mode !== "plain"`), отдельные фронты (ящик/верхний шкаф) ручки сохранили |
+| P65-GAP | Зазоры техники | **DONE** | новый `APPLIANCE_FACADE_GAP_CM = 0.2`: фронт каждого прибора вжат на 2 мм сверху/снизу (4 мм между духовкой и СВЧ); в зазоре — тёмная полоса `tech`, чтобы шов не читался цветом фасада |
+| P65-WIDTH | Напуск на боковины | **DONE** | задняя часть прибора — по внутренней ширине корпуса, лицевая — на 0.25 см с каждой стороны шире (`APPLIANCE_SIDE_OVERLAP_CM`): фронт 59,5 см при модуле 60 см перекрывает торцы боковин, боковых зазоров нет. `panelBox` поддерживает разные заднюю/переднюю плоскости |
+| P65-OVERLAY | Верхний шкаф без дубля | **DONE** | `overlay`-панель верхнего шкафа не рисуется (она была копланарна базовой створке → z-fighting); остаётся только её ручка у нижней кромки |
+| P65-VERIFY | Проверка | **DONE** | `axonometric.test.ts` — 2 панели/2 ручки, ни одна ручка не попадает в z-диапазон техники, фронт 59,5 см, зазор 0,4 см; полный `vitest` 157/1715 PASS, `tsc`, `eslint`, `next build` PASS; `formakub-app-1` пересобран, CDP :3000 — ручки на приборах нет, зазоры и напуск видны |
+
+### Pricing v2 — этап 1: контракт, ставки, движок (2026-12-03)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| P-0001 | Эталон 9 модулей | **DONE** | состав и формулы согласованы владельцем |
+| P-0015 | Ящики | **DONE** | корпус, дно ХДФ, 8 конфирматов + 20 саморезов, направляющие, доводчик; единая функция |
+| P-0018 | Фасады | **DONE** | материал × толщина, кромка 2 мм только ЛДСП, петли по высоте (2/3/4/5), ручки/push |
+| P-0024 | Подготовка/работы | **DONE** | 47 операций в `production.ts`, включая упаковку/погрузку/доставку |
+| P-0027 | Фасады × толщина | **DONE** | 8 строк: ЛДСП 16/18, МДФ 16/19/22, МДФ ПВХ 16/19/22 |
+| P-0029/30/31 | Убрать основу/минимум/сложность | **DONE (v2)** | v2 не начисляет `baseCost`, `minOrder`, complexity |
+| P-0032 | Столешницы × толщина + операции | **DONE** | 11 строк + 36 операций по материалам |
+| P-V2-ENGINE | Движок v2 | **DONE** | `v2/kitchen.ts`: 9 модулей, ХДФ, кромка, ящики, фасады, столешница, цоколь, работы, маржа |
+| P-V2-CONTRACT | Контракт v2 | **DONE** | `engineVersion`, `marginPercent`, необязательный `priceRef`, новые строки/агрегаты |
+| P-V2-SEED | Сиды v2 в импорт | **DONE** | `buildImportSpec({includeProduction:true})` + `importPriceItems(actor,{engineVersion:2})`; тест `import-v2.test.ts` |
+| P-V2-ACTIVATE | Публикация версии v2 | **DONE (live)** | `price-demo-2026-04` опубликована на данных контейнера; live API: base 8 модулей → 311 800 ₽, угол 90×90+база → 123 800 ₽ (200, без 422); проект сохранён (311 800), лид создан (201) |
+| P-V2-ADMIN | Админка цен/состава/правил | **DONE** | `/admin/production`: все ставки v2, состав 10 модулей и правила на русском; редактирование сумм — через `/admin/prices` (ссылка «изменить») |
+
+### NOTIFY-1: уведомления, просроченные действия и напоминания (2026-12-07)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| NOTIFY-SCHEDULE | TZ-safe разбор `nextActionAt` и категории | **DONE** | `src/lib/notifications/schedule.ts`: date-only=09:00 МСК, naive=Europe/Moscow, ISO с TZ — абсолютный; `overdue/today/soon`, терминальные статусы исключены; `TZ=Europe/Moscow` в compose |
+| NOTIFY-UI | Раздел, дашборд, фильтр заявок | **DONE** | `/admin/notifications` (табы, журнал), раздел 13 в навигации + `PRIMARY_SECTION_IDS`, блок и алерт на дашборде, бейдж, `?action=overdue|today` в заявках |
+| NOTIFY-OUTBOX | Настройки, outbox, worker | **DONE** | `notification-settings.json` / `notification-outbox.json`; dedupe, отмена устаревших, 3 попытки с backoff, dry-run, ежедневная сводка; worker в `instrumentation.ts` (`FORMAKUB_NOTIFY_WORKER`, off по умолчанию) |
+| NOTIFY-API | API и RBAC | **DONE** | `GET /api/admin/notifications`, `GET|PUT .../settings`, `POST .../test`, `POST .../[id]/retry`; `notification.write` в BASE_ADMIN_PERMISSIONS; аудит `notification.*` |
+| NOTIFY-CHANNELS | SMTP, Telegram, WhatsApp | **DONE (dry-run)** | SMTP через `nodemailer`; Telegram Bot API; WhatsApp Meta Cloud/Twilio; секреты только в env, канал без кредов = fail-closed; live: тест email `simulated` |
+| NOTIFY-VERIFY | Проверка | **DONE** | 29 unit/integration тестов; полный `vitest` 171 файл / 1789 PASS; `tsc`, `eslint`, `next build` PASS; live worker в dry-run: `overdue` + `daily_digest` = `simulated`, повторный тик без дублей, тест-отправка `simulated` |
+
+### P-ARCHIVE-1: перенос в архив материалов, фурнитуры, крепежа, освещения и работ (2026-12-07)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| ARCHIVE-PRICE | Архив PriceItem без запрета CA-516-02 | **DONE** | `archivePriceItem` разрешает `active → archived` для `usage=used` и позиций из published: атомарно пишет `usage=unused`, исключает ставку из текущего draft; новые draft/rollback не копируют archived/unused-ставки; published/superseded не изменяются (ставка уходит из клиентских расчётов после публикации нового черновика); ссылки `ModulePreset.priceRef`/`CatalogItem.priceRefs` остаются блокером 409 |
+| ARCHIVE-UI | Кнопки и вкладки «Архив» | **DONE** | `PriceItemsEditor`: «В архив» с подтверждением и «Вернуть» в архивном виде; `PriceArchiveSwitch` на `/admin/hardware`, `/admin/lighting`, `/admin/production`; сводный блок «Архив» на `/admin/prices` |
+| ARCHIVE-MATERIAL | Архив конкретного декора/толщины | **DONE** | persisted-коллекция `archived-material-variants.json` (`key`, `archivedAt`, `archivedBy`); API `POST /api/admin/material-variants/[key]/archive|restore`; вкладка «Архив» в материалах, активные категории исключают архивные; аудит `material.archive|restore` |
+| ARCHIVE-CONFIGURATOR | Архивные материалы вне новых конфигураций | **DONE** | общие ключи `material-variant-keys.ts`; `MaterialsPanel`/`KitchenOptionsPanel` скрывают архивные декоры корпуса, фасадов, столешниц и цоколя; сохранённые проекты считаются по своим снимкам; страница конфигуратора dynamic |
+| ARCHIVE-VERIFY | Проверка | **DONE** | unit: `price-items.test.ts` 30 PASS, `material-archive.test.ts` 5 PASS, `publish.test.ts` 35 PASS; полный `vitest` 172 файла / 1795 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS; live: material archive/restore через API, активная категория 26, архив 124, конфигуратор получает `archivedMaterialKeys`, все admin-страницы 200 |
+| ARCHIVE-RETURN | Возврат из архива в расчёт | **DONE** | материалы: `restoreMaterialVariant` возвращает декор мгновенно, без публикации (вкладка «Архив»); прайс-позиции (фурнитура/крепёж, освещение, работы): `returnPriceItemToCalculation` + `{ publish: true }` пишет сумму в draft и сразу публикует (`publishPricingVersion`, пересчёт проектов); право `price.publish`, `confirmed=true`; сбой публикации не откатывает возврат; UI — «Вернуть и опубликовать» / «Только в черновик» в архивных вкладках |
+
+### STORE-1: человеческая CRM, магазин и заказы (2026-12-07)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| STORE-NAV | Человеческая навигация и оболочка | **DONE** | `AdminShell` — постоянное боковое меню: Обзор, Заявки, Проекты, Магазин, Цены, Уведомления, Настройки и система; индексы разделов убраны из заголовков основной панели; мобильная горизонтальная навигация |
+| STORE-DASHBOARD | Дашборд с графиками | **DONE** | KPI по заявкам/проектам/заказам/выручке; SVG-графики «Заявки и заказы», «Выручка и маржа», полосы по этапам; блок «Что сделать сегодня»; без новых зависимостей |
+| STORE-DATA | Модели и сервис магазина | **DONE** | `store-products.json`, `store-orders.json`, `store-settings.json`; zod-схемы, пересчёт цен по published-товарам, заявка в CRM (`source: shop`), ручная оплата, история статусов; аудит `store.*` |
+| STORE-ADMIN | Админка магазина | **DONE** | `/admin/store` — заказы/товары/витрина; карточка заказа с оплатой и статусом; карточка товара (создание/редактирование/публикация); настройки контактов и условий |
+| STORE-PUBLIC | Витрина, корзина, оформление | **DONE** | `/shop`, `/shop/[slug]`, `/cart`; localStorage-корзина; `POST /api/store/orders` (same-origin, rate limit, 152-ФЗ); ссылка «Магазин» и счётчик корзины в шапке сайта |
+| STORE-PROJECTS | Человеческий список проектов | **DONE** | вместо `schema/calc/price/rulesSnapshot/composition/диагностика` — клиент, тип, статус, сумма, маржа, менеджер, следующее действие, обновлён; технические детали — в карточке/инспекторе |
+| STORE-CRM | Воронка заявок | **DONE** | `/admin/leads` — переключатель «Воронка / Таблица»; канбан по статусам с клиентом, суммой, следующим действием и ответственным |
+| STORE-VERIFY | Проверка | **DONE** | `store/service.test.ts` 7 PASS, `api/store/orders/route.test.ts` 3 PASS; полный `vitest` 174 файла / 1810 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS |
+
+**Следующие шаги STORE-1:** уведомления о новых заказах в outbox; отдельное право `store.write`; управление портфолио/контентом витрины; расширенные отчёты по заказам.
+
+### HOOD-WIDTH: встроенная вытяжка — фиксированные 60 см (2026-12-07)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| HOOD-WIDTH-LAYOUT | Раскладка не меняет ширину вытяжки | **DONE** | `kitchenLayout.ts`: `isFixedWidthModule`/`minWidthOf`; `clampUpperWidths` не сжимает и не растягивает вытяжку, учитывает 60 см в подгонке соседей, переносит модуль в следующий пролёт при нехватке места и не растягивает остатком у пенала |
+| HOOD-WIDTH-UI | Панель и нормализация | **DONE** | `KitchenPanel.patchModule` принудительно ставит 60 см и снимает полки/зоны для `wall + builtInHood`; `normalizeKitchen` уже приводит старые проекты к 60; ширина в панели показана фиксированным блоком |
+| HOOD-WIDTH-VALIDATION | Валидация | **DONE** | проверка ровно 60 см и запрет полок/зон; константа `PANNAL_APPLIANCE_WIDTH_CM` вместо литерала |
+| HOOD-WIDTH-VERIFY | Проверка | **DONE** | `kitchenLayout.test.ts` +5 сценариев, `validation.test.ts` +1, `hood-width.test.ts` +2 (normalize → clamp → validate); полный `vitest` 175 файлов / 1817 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS |
+
+### GEOMETRY-QA-1: крупный прогон геометрии (2026-12-07)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| QA-RUN | Прогон 3656 конфигураций | **DONE** | groups geometry+combination+stress, deep, maxTestsPerGroup 2000, randomConfigs 1000, seed 20261207; 2902 passed / 718 failed / 36 invalid; все геометрические ошибки — `SUPPORT_SPAN` (779) |
+| QA-ANALYSIS | Разбор причин | **DONE** | `docs/GEOMETRY_QA_REPORT_2026-12-07.md`: стандартные модули 70–80 см с 4 опорами дают пролёт 62–72 см при лимите 60; мойки 100–115 см — 60,1–71,9 см; 36 invalid — 34 конфликта бутылочницы с мойкой + 2 пары с шириной <80 см |
+| QA-SYSTEM-GAP | Проверка усиленной системы | **DONE (диагностика)** | QA-проверка использует глобальный `config.supports.maxSpanCm` (60) и не учитывает heavy-систему (45); дополнительный прогон показал ещё 1385 нарушений (tall/hobOven, пролёты 47,5–55 см), итого 2164 |
+| QA-SUPPORT-DECISION | Источник истины по опорам | **DONE (вариант B)** | Принята таблица владельца: `standard.maxSpanCm=72`, `heavy.maxSpanCm=55`; расстановка 4/5/6 опор и цена не менялись |
+| QA-GENERATOR-FIX | Невалидные QA-сочетания | **DONE** | `buildPlan` фильтрует конфигурации, не проходящие `validateConfig`; бутылочница в конфликтующей мойке и пары <80 см больше не попадают в отчёт |
+| QA-B-VERIFY | Повторный прогон после B | **DONE** | 3620 конфигураций: 0 ошибок, 0 invalid; geometry 1983 / combination 654 / stress 983 passed; поддержка проверяется по системе модуля (standard 72 / heavy 55) |
+| QA-VERIFY | Проверка | **DONE** | полный `vitest` 176 файлов / 1821 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS |
+
+### HOBN-PANTRY: «Плита + духовка» при духовке в пенале (2026-12-07)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| HOBN-ADD | Добавление hobOven при духовке в пенале | **DONE** | `canAdd("hobOven")` больше не блокируется пеналом с духовкой и устаревшим `oven`; остались запреты на второй hobOven и отдельный hob. `addModule` через `hobOvenAddOverrides` создаёт `hobOvenOven:false`, `drawers:2`, `shelves:0`, если в пенале уже есть духовка |
+| HOBN-UI | Селектор духовки заблокирован | **DONE** | `pannalWithOven` (tall/oven вне текущего модуля) уже даёт `disabled` и текст «Духовка уже выбрана в пенале — здесь недоступна.»; подтверждено в браузере |
+| HOBN-VALID | Раздельные лимиты плиты и духовки | **DONE** | `validation.ts`: `hobs + все hobOven ≤ 1`; `ovens + hobOven с духовкой ≤ 1`. «Отдельная плита + hobOven без духовки» теперь ошибка, «пенал с духовкой + hobOven без духовки» — валидно |
+| HOBN-VERIFY | Проверка | **DONE** | `hob-oven.test.ts` 24 PASS (+6: добавление без духовки, валидность с пеналом, две духовки, две варочные, save/load); полный `vitest` 176 файлов / 1826 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS; браузер (Chrome CDP, :3011): пенал + духовка → «Плита + духовка» добавляется, селектор духовки `disabled`, плита считается, сохранение 201 и повторная загрузка `?project=` без ошибок |
+
+### CORNER-SINK: мойка в угловом модуле (2026-12-07)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| CORSINK-MODEL | Модель и нормализация | **DONE** | `cornerSink?: boolean` в `types.ts`/`schema.ts`; новый `corner-sink.ts`: свободная часть ноги = длина − толщина второй ноги, автоматический выбор более длинной ноги (при равенстве — A), учёт края столешницы, clamp габаритов и `sinkPosition`. При включении снимаются полки/ящики/зоны; при выключении поля мойки очищаются |
+| CORSINK-POLICY | Взаимная блокировка | **DONE** | Если есть отдельный модуль мойки, переключатель «Мойка в углу» `disabled` с подсказкой «Мойка уже добавлена отдельным модулем — в углу недоступна.». Если мойка врезана в угол, `canAdd("sink")` возвращает «Мойка уже врезана в угловой модуль» |
+| CORSINK-UI | Полные контролы | **DONE** | В карточке угла: switch, строка «Сторона B · свободно 74 см», стандартные размеры (только помещающиеся), свои ширина/глубина, положение «К углу / По центру / К краю»; размеры пересчитываются при изменении `cornerSide`. Полки под мойкой скрыты с пояснением |
+| CORSINK-VALID | Валидация | **DONE** | Флаг только для `corner`; `sink + cornerSink ≤ 1`; проверка габаритов/шага/положения по свободной части ноги; при нехватке места — ошибка с размерами A/B и минимумом |
+| CORSINK-PRICE | Расчёт | **DONE** | `v2/kitchen.ts`: угловая мойка входит в `sinkCount` → вырез, установка, герметизация и `cutouts`; legacy `engine.ts` начисляет `kitchen.sinkCutout` |
+| CORSINK-3D | 2D/3D | **DONE** | `axonometric.ts`: вырез в плите угла и в нужной полосе столешницы, чаша и смеситель на вычисленной ноге; при `fits=false` вырез/чаша не рисуются |
+| CORSINK-VERIFY | Проверка | **DONE** | `corner-sink.test.ts` 8 PASS, `axonometric.test.ts` +1, `v2/kitchen.test.ts` +1; полный `vitest` 177 файлов / 1836 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS; браузер (Chrome CDP :3012): при отдельной мойке switch disabled + подсказка, без неё — включение, «Сторона A · 34 см» → B 130 см «74 см», размеры 50×40, положение, сохранение 201 и повторная загрузка без ошибок; live-контейнер :3000 пересобран, та же блокировка подтверждена |
+
+### LEVEL-FINISH: разные цвета корпуса и фасадов по уровням (2026-12-07)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| LEVEL-MODEL | Модель уровней | **DONE** | `levelFinishes?: { floor/upper/tall: { bodyFinish?, facadeFinish? } }` в `types.ts`/`schema.ts`; новый `material-levels.ts`: `kitchenLevelOf` (tall/oven → tall, wall/wallCorner → upper, остальное → floor), `resolveLevelFinishes`/`resolveModuleFinishes`, `withLevelFinish`, `normalizeLevelFinishes`. Материал и толщина фасада остаются общими |
+| LEVEL-NORMALIZE | Миграция и сохранение | **DONE** | `normalizeKitchen` снимает неизвестные/скрытые и совпадающие с общими декоры, пустые уровни удаляет; старые проекты без поля не меняются; JSON save/load сохраняет `levelFinishes` |
+| LEVEL-UI | Переключатель и вкладки | **DONE** | В «Материалах» секция «Цвета по уровням»: switch «Разные цвета по уровням», вкладки «Нижний ряд / Верхний ряд / Пеналы и техника», свои цвета корпуса/фасада и «Вернуть общий цвет». При включении глобальные «Цвет корпуса» и «Покрытие фасада» скрываются (цвет настраивается только во вкладках уровней), остаются материал фасада (ЛДСП/МДФ ПВХ) и толщина |
+| LEVEL-PRICE | Расчёт по декору уровня | **DONE** | `v2/kitchen.ts`: ставки ЛДСП, фасада, кромок 0,4/1/2 и ящиков берутся по декору конкретного модуля; `facadeEdge2Cost` считается в метрах; цоколь — по нижнему уровню. `engine.ts` v1 также использует декор модуля |
+| LEVEL-3D | 3D-материалы | **DONE** | `threeAdapter.ts`: ключи `facade/edge/edgeBand/body/bodyEdgeBand` с суффиксом `:floor|:upper|:tall`; `mergeFace` выбирает уровень по `moduleId`, текстуры и цвета — по декору уровня; остальные грани (столешница, стена, плитка) общие |
+| LEVEL-2D | 2D/план | **DONE** | `KitchenScene`: отдельные градиенты `facade/body-<level>` и локальные цвета в `renderFloorModule`/`renderUpperModule`; `KitchenAxonometric` — цвет/материал в `paintFor` по `face.moduleId`; `KitchenPlan` — фасад верхнего ряда по уровню |
+| LEVEL-VERIFY | Проверка | **DONE** | `material-levels.test.ts` 5 PASS, `v2/kitchen.test.ts` +1 (разные ставки уровней), `threeAdapter.test.ts` +1 (ключи уровней); полный `vitest` 178 файлов / 1843 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS; браузер (Chrome CDP :3013): switch и вкладки, верх — графит, низ/пеналы — белые; 2D-градиент `facade-upper` = `#5B595A`, 3D-скриншот с тёмным верхом; сохранение 201 и повторная загрузка `?project=jx9up79b` сохранили `levelFinishes`; live-контейнер :3000 пересобран и проверен |
+
+### HEIGHT-LINE: верхняя линия верхнего ряда и пенала (2026-12-07)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| HEIGHT-CAUSE | Причина ступеньки | **DONE (диагностика)** | «Пеналы» задавали полную высоту от пола, «Верхний ряд» — только высоту шкафа (верх = низ + 56 см зазора + высота шкафа); плюс `maxUpperHeight` ограничивал верх каталожным 277 см, а не фактическим пеналом. Отсюда ступенька 5,6 см на дефолте и 0,4–0,6 см при целочисленном округлении |
+| HEIGHT-HELPER | Чистые расчёты | **DONE** | `heights.ts`: `kitchenUpperBottomCm`, `kitchenUpperTopLineCm`, `kitchenTallTopCm`, `kitchenUpperTopLineRangeCm` (макс — фактический пенал), `kitchenUpperHeightForTopLineCm`, `kitchenUpperTopDeltaCm` |
+| HEIGHT-UI | Верхняя линия от пола | **DONE** | Ползунок «Верхняя линия верхнего ряда» теперь задаёт высоту от пола, как «Пеналы»; 250 и 250 дают ровно один верх. Показывается `Верх пенала: X · верх верхнего ряда: Y — совпадает/разница`; при расхождении — кнопка «Выровнять» |
+| HEIGHT-LOWER | Нижний ряд и цоколь | **DONE** | При изменении нижнего ряда или высоты цоколя верхняя линия сохраняется (пересчитывается высота шкафа); при уменьшении пенала ниже верхней линии верхний ряд подрезается, при увеличении — не тянется автоматически |
+| HEIGHT-TESTS | Тесты | **DONE** | `heights.test.ts` 4 PASS (линия от пола, пересчёт высоты, максимум по фактическому пеналу, сохранение линии при изменении низа); `axonometric.test.ts` +1 (верх `wall` = верх `tall` при линии 250) |
+| HEIGHT-VERIFY | Проверка | **DONE** | полный `vitest` 179 файлов / 1848 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS; браузер (Chrome CDP :3015): дефолт 220/225,6 → +5,6; после пенала 250 верхняя линия осталась 225,6; после установки 250 верхние `y` пенала и шкафа совпали (22 = 22); «Выровнять» с 225,6 → 220 совпал (52 = 52); сохранение `201` и загрузка `?project=zpv27jzg` сохранили линию 250 |
+
+### SCENE-ALIGN: 2D/3D — общий план угла и координаты (2026-12-07)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| ALIGN-DIAG | Диагностика смещения | **DONE** | 2D-фасад использует `buildWallFacadeConfig` и общие видимые ширины угла, 3D — `upperRowLayout`/`upperSideRowLayout` с отдельными `cornerSide`/`width` нижнего угла и верхнего `wallCorner`. Пример: низ 90/130, верх 90/110, боковая тумба и шкаф — в 2D оба на 74,2, в 3D `s1` на 130, `ws1` на 110; смещение 20 см |
+| ALIGN-MODEL | Связывание плана угла | **DONE** | `alignCornerPlan` в `kitchenLayout.ts`: верхний `wallCorner` наследует `width` и `cornerSide` нижнего `corner`; вызывается в `normalizeKitchen`. `patchModule` синхронизирует оба угла при изменении ширины/cornerSide любого из них. Подсказка в панели об общем плане |
+| ALIGN-TEST | Регрессия 2D/3D | **DONE** | новый `scene-alignment.test.ts` 3 PASS: связывание/идемпотентность; сторона B — центры вытяжки и плиты совпадают в 2D (зеркало false/true) и 3D; основная стена при разных ширинах угла. Обновлены 2 ожидания `axonometric.test.ts` под общий угол |
+| ALIGN-VERIFY | Проверка | **DONE** | полный `vitest` 180 файлов / 1851 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS; браузер (Chrome CDP :3016): проект `aaef72s7` с низом 90/130 и верхом 90/110 после загрузки показывает `wallCorner.cornerSide = 130`; на 2D стороне B `hob-side` и `hood-side` оба `x=120, w=60, center=150`; 3D canvas без JS-ошибок |
+
+### UPPER-TALL-SEAM: шов «верхний шкаф — пенал» (2026-12-07)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| SEAM-CAUSE | Причина отсутствия шва | **DONE (диагностика)** | Пенал не входит в `upperMain`, поэтому верхний шкаф у пенала считался `rowEnd`/`rowStart`; `seam` по верху/низу не рисовался, а фасад пенала глубже верхнего ряда и перекрывал обычный зазор. Между верхними шкафами шов есть, у пенала — нет |
+| SEAM-NEIGHBOR | Соседство с полновысотным модулем | **DONE** | `upperTallNeighbors` в `kitchenLayout.ts`: по координатам находит `tall/oven` слева/справа от верхнего модуля; в 3D `rowStartOf`/`rowEndOf` учитывают это и включают соседний зазор/`seam`; в 2D `KitchenScene` флаги передаются в `renderUpperModule` (с учётом зеркала) |
+| SEAM-DRAW | Видимый шов | **DONE** | 2D: тонкая тёмная линия `data-seam="upper-tall"` на стыке, поверх фона. 3D: `reveal`-полоса 0,4 см на передней плоскости пенала в высоте верхнего шкафа, чуть впереди фасада |
+| SEAM-TESTS | Тесты | **DONE** | `axonometric.test.ts` +1 (грань `reveal` на стыке с пеналом, x 59,8–60,2); `KitchenScene.render.test.ts` +1 (`data-seam="upper-tall"`); существующий тест стороны B обновлён с исключением шва из minY |
+| SEAM-VERIFY | Проверка | **DONE** | полный `vitest` 180 файлов / 1853 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS; live-контейнер :3000, проект `az2a4y6a`: в 2D линия `x=119.8`, `y=46.4…118.4`, стык стены 60..120 и пенала 120..180; 3D canvas без JS-ошибок |
+
+### RENDER-HD-ONLY: только режим HD (2026-12-07)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| HD-UI | Убрать переключатель качества | **DONE** | Из `ConfiguratorStudio` удалены состояние `renderQuality`, `cycleRenderQuality`, кнопка `Gauge` «HD / Баланс / Быстро» и передача `renderQuality` в сцены. Переключатель Canvas/WebGL остаётся |
+| HD-CANVAS | 2D Canvas всегда HD | **DONE** | `KitchenAxonometric`: `qualityFactor 1.25`, `minimumScale 1.5`, итоговый кадр `quality: "high"`. Быстрый черновик при движении остаётся внутренним (`performance`, draft), не режимом |
+| HD-WEBGL | 3D WebGL всегда HD | **DONE** | `KitchenWebGL`: DPR `[1.25,1.75]`, antialias, окружение `512 / 0.45`, тени `2048`, контактные тени `1024`, высокие интенсивности света; удалены настройки `performance/balanced` |
+| HD-POSTFX | Постобработка только HD | **DONE** | `KitchenPostFX`: GTAO (когда подсветка off), bloom `0.07`, SMAA, grade; без `quality`-пропа. WebGL1 — прямой рендер |
+| HD-TYPES | Убрать мёртвые режимы | **DONE** | `RenderQuality` удалён из WebGL/PostFX/Configurator; `rasterize` quality `"high" | "performance"` только для внутреннего черновика; поиск `balanced`/`RenderQuality`/`renderQuality` пуст |
+| HD-VERIFY | Проверка | **DONE** | полный `vitest` 180 файлов / 1853 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS; live :3000: кнопок качества нет; Canvas fallback — канвас `1040×650` при CSS `693×433` (scale 1.5); WebGL — `canvas 866×541` при CSS `693×433` (DPR 1.25), backend WebGL, JS-ошибок нет |
+
+### SEAM-SOFT: шов у пенала без жирной линии на фасаде (2026-12-07)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| SEAM-SOFT-CAUSE | Причина линии на пенале | **DONE (диагностика)** | `addUpperTallSeam` рисовал `reveal`-полосу на передней плоскости **пенала** (`tallDepth + panel`), а пенал глубже верхнего ряда — полоса читалась как жирная линия на его фасаде. 2D-линия была 0,5 px / 0,38 opacity ровно по кромке |
+| SEAM-SOFT-3D | Шов на плоскости верхнего шкафа | **DONE** | `addUpperTallSeam` использует `upperDepth + panelThickness + 0.04`, ширина 0,2 см, роль `seam` (мягкая) вместо `reveal`; поиск пенала для глубины убран |
+| SEAM-SOFT-2D | Мягкая 2D-линия | **DONE** | линия смещена на 0,25 см внутрь верхнего шкафа, `strokeWidth 0.3`, `rgba(30,27,24,0.24)`; `data-seam` сохранён |
+| SEAM-SOFT-VERIFY | Проверка | **DONE** | `axonometric.test` проверяет шов на плоскости верхнего шкафа (y<55), x 59,9–60,1; 2D SSR — `data-seam`; полный `vitest` 180 файлов / 1853 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS; live-проект `az2a4y6a`: линия `x=119.75`, `strokeWidth 0.3`, opacity 0.24, JS-ошибок нет |
+
+### APPLIANCE-END: лицевая панель техники по внешней ширине (2026-12-07)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| APPLIANCE-END-CAUSE | Причина фасадной полосы сбоку | **DONE (диагностика)** | `frontRect` строился с `x = +0.25`, `width = facadeWidth − 0.5` — лицевая панель была **уже** модуля на 2,5 мм с каждой стороны. В эту полосу была видна базовая створка пенала, поэтому сбоку прибор читался как фасадная дверца |
+| APPLIANCE-END-3D | Панель по внешней ширине и толщине фасада | **DONE** | Внутренний корпус прибора — по внутреннему проёму; лицевая панель — `x=0`, `width=facadeWidth`, толщина `panelThicknessCm` (как фасад), перед базовой створкой. Боковины панели идут до `x=0`/`x=facadeWidth`, без выступа; задняя кромка уже передней на 0,2 мм — микро-скос против z-fighting. `APPLIANCE_SIDE_OVERLAP_CM` удалён |
+| APPLIANCE-END-2D | Полная ширина в 2D | **DONE** | Внешние прямоугольники духовки и СВЧ начинаются от `x` и имеют полную ширину модуля; внутреннее стекло/панель управления остались с прежними отступами |
+| APPLIANCE-END-COLOR | Торцы в цвет панели | **DONE** | Боковины внешней панели и внутреннего корпуса прибора используют роль `tech`, как и фронт; светлый `appliance` на торцах убран |
+| APPLIANCE-END-TESTS | Тесты | **DONE** | `axonometric.test`: внешняя панель ровно 60 см, боковины `tech` на границах панели, без выхода за `panelMinX/panelMaxX`; 2D live: два прямоугольника `x=120, width=60` |
+| APPLIANCE-END-VERIFY | Проверка | **DONE** | полный `vitest` 180 файлов / 1853 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS; live-проект `uc83mgrs` (духовка low + СВЧ): 2D-фронты 60 см, 3D WebGL без JS-ошибок |
+
+### APPLIANCE-GAPS: 2 / 5 / 2 мм у техники в пенале (2026-12-07)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| APP-GAP-MODEL | Зазоры по границам | **DONE** | `PannalSlot` получил `bottomGapCm`/`topGapCm`; константы `APPLIANCE_GAP_EDGE_CM=0.2`, `APPLIANCE_GAP_BETWEEN_CM=0.5`. В `pannalLayout` слоты сортируются: первый низ 0.2, последний верх 0.2, между приборами по 0.25 (итого 5 мм) |
+| APP-GAP-3D | 3D-фронты и полосы | **DONE** | `axonometric`: фронт прибора получает `topGap`/`bottomGap`, тёмные полосы заполняют те же границы; между духовкой и СВЧ 0.5 см |
+| APP-GAP-2D | 2D-фронты | **DONE** | `KitchenScene`: внешний прямоугольник прибора смещается на `topGap` и ужимается на `topGap+bottomGap`; зазоры совпадают с 3D |
+| APP-GAP-TESTS | Тесты | **DONE** | `pannal.test`: 0.2 снизу, 0.25/0.25 между, 0.2 сверху; СВЧ без духовки — 0.2/0.2; `axonometric.test`: между фронтами 0.5 |
+| APP-GAP-VERIFY | Проверка | **DONE** | полный `vitest` 180 файлов / 1853 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS; live `uc83mgrs`: 2D-фронты `60×44.55` и `60×59.05`, зазор 0.5 см; 3D WebGL без JS-ошибок |
+
+### PANTRY-PANELS: фасад пенала разбит, базовая створка не перекрывает технику (2026-12-07)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| PANTRY-PANELS-CAUSE | Полноразмерная створка | **DONE (диагностика)** | В 3D `field.panels` добавлял базовую створку на всю высоту пенала, в 2D `facade.panels` рисовал её прямоугольником. Техника/ящик/верхняя дверца лишь перекрывали её; в зазорах был виден фасад пенала |
+| PANTRY-PANELS-3D | Разбиение 3D-фасада | **DONE** | Для `pannal.mode === "appliances"` базовая створка не добавляется. Вместо неё: нижняя дверца/ящики, ниши приборов, верхняя дверца в `panels`; `pannalUpperPanel` удалён, верхняя панель полноценная |
+| PANTRY-PANELS-2D | Разбиение 2D-фасада | **DONE** | `facade.panels.map` пропускается для appliance-режима; добавлены отдельные нижняя дверца (если нижняя зона — полки) и верхняя панель над техникой |
+| PANTRY-PANELS-TESTS | Тесты | **DONE** | `axonometric.test`: нет `panel`-грани выше 150 см в пенале с техникой; есть минимум 2 отдельные панели. Live: 2D-панели `25.1` и `89.4` см вместо 220 |
+| PANTRY-PANELS-VERIFY | Проверка | **DONE** | полный `vitest` 180 файлов / 1853 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS; live `uc83mgrs`: 2D-фасадные панели 25.1/89.4 см, 3D WebGL без JS-ошибок |
+
+### GAP-VIS: видимые зазоры техники (2026-12-07)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| GAP-VIS-CAUSE | Почему зазоры не видны | **DONE (диагностика)** | Геометрия 2/5/2 мм верная, но фронтальные полосы рисовались материалом `tech` — тем же, что и стекло приборов. Верхний 2 мм был виден на светлой дверце, а между приборами/до ящика сливался с чёрной техникой. Сбоку полосы были только фронтальными |
+| GAP-VIS-3D | Светлый объёмный шов | **DONE** | `gapStrip` рисует переднюю и две боковые грани ролью `seam` (светло-серый), а не `tech`; боковины шва видны с торца. Размеры не менялись |
+| GAP-VIS-2D | Явные полосы в 2D | **DONE** | В `KitchenScene` на границах слота добавлены прямоугольники `#b7b4af` высотой `topGapCm`/`bottomGapCm`; 2/5/2 мм читаются на любом фоне |
+| GAP-VIS-TESTS | Тесты | **DONE** | `axonometric.test`: у зазоров есть `seam`-грань с фронтальной и боковой нормалью; полный `vitest` 180 файлов / 1853 PASS, 4 skip |
+| GAP-VIS-VERIFY | Проверка | **DONE** | `tsc`, `eslint`, `next build` PASS; live `uc83mgrs`: 2D-полосы `0.2 / 0.25+0.25 / 0.2` см, 3D WebGL без JS-ошибок |
+
+### PANNAL-HANDLE: ручка нижнего фасада пенала с техникой (2026-12-07)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| PH-CAUSE | Почему вертикальная | **DONE (диагностика)** | Нижняя дверца/ящик appliance-пенала попадала в ветку `tallDoor` и получала вертикальную ручку; ящик под духовкой ставил ручку на 36% высоты, а не на линию базы |
+| PH-3D | Горизонтально на линии базы | **DONE** | Нижняя дверца и верхний ящик стопки получают `handleEdge: "top"`; `addHandles` для ящика с этим флагом ставит скобу на общий `handleEdgeOffsetCm(config)`, а не на 36%. Ветка `tallDoor` больше не срабатывает. Тот же динамический отступ (10,1 см без блока ящиков, 36% верхнего фронта с ним) передан во все 3D-ручки, поэтому база, блок ящиков и пенал стоят на одной линии и совпадают с 2D |
+| PH-2D | Горизонтально на линии базы | **DONE** | Нижняя дверца, ящик под духовкой и верхний ящик стопки используют `horizontal` + `anchor edge=top` и общий `handleEdgeOffset`; ручки нижней и верхней панелей совпадают по линии |
+| PH-PLAIN | Обычный пенал не тронут | **DONE** | `pannal.mode === "plain"` по-прежнему идёт через базовую створку с вертикальной ручкой |
+| PH-MIRROR | Нижняя ручка — на левой стороне | **DONE** | Для нижней дверцы appliance-пенала 2D и 3D явно ставят `align: "left"`, независимо от `pannalHandleAlign`; верхняя дверца сохраняет прежнюю сторону. Live (пенал первым в ряду): нижняя ручка `x1=64.3` при фасаде от `60.3`, верхняя — справа |
+| PH-TESTS | Тесты | **DONE** | `axonometric.test`: СВЧ-пенал — нижняя ручка горизонтальная и на линии базовой (допуск 2-мм верхний зазор), нижняя ручка слева даже если пенал первый в ряду; plain-пенал — ручка осталась вертикальной; блок ящиков на 2 фронта — верхняя ручка точно на линии базы. `KitchenScene.render.test`: у пенала с СВЧ все bar-ручки горизонтальные, нижняя слева, верхняя справа |
+| PH-VERIFY | Проверка | **DONE** | Полный `vitest` 180 файлов / 1859 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS; live (draft без духовки, СВЧ, пенал первым): нижняя ручка `64.3–78.3` при фасаде `60.3–119.7`, верхняя `101.75–115.75`; вертикальных нет; 3D Canvas без JS-ошибок |
+
+### CORNER-HANDLE: ручки нижнего углового модуля (2026-12-08)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| CH-CAUSE | Почему ручки угла выше | **DONE (диагностика)** | Нижний угол 3D рисуется отдельным блоком и не проходит через `addModuleFaces`; его `addHandles` не получал `handleEdgeOffsetCm(config)`. При блоке ящиков база стоит на 15,2 см, угол — на 10,1 см, то есть на 5,1 см выше. Дополнительно панель угла строилась с `y=0, height=frame.height` без обычного 2-мм верхнего зазора — ещё +2 мм |
+| CH-3D | Линия ручек и 2-мм зазор | **DONE** | В блок угла добавлен `cornerHandleOffset = handleEdgeOffsetCm(config)` и передан в оба `addHandles` (main/side). Панели угла получили `x/y = FACADE_EDGE_GAP_CM` и размеры минус `2 × FACADE_EDGE_GAP_CM` |
+| CH-2D | 2D не менялся | **DONE** | Угол в 2D идёт через общий путь и уже использует `handleEdgeOffset`; live-проверка подтвердила общую линию |
+| CH-TESTS | Тесты | **DONE** | `axonometric.test`: угол + база + блок ящиков на 2 фронта — центры ручек угла и базы совпадают (<0,3 см), верх панели угла равен верху базовой панели (`toBeCloseTo 5`) |
+| CH-VERIFY | Проверка | **DONE** | Полный `vitest` 180 файлов / 1861 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS; live (угол + база + 2 ящика, handle `bar`): 2D-ручки `c=192.4`, `b=192.4`, верхний ящик `d=192.392`, фасады `c/b/d` — `y=177.2`; 3D Canvas без JS-ошибок |
+
+### HANDLE-LINE: фиксированная высота ручек (2026-12-08)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| HL-CAUSE | Почему линия едет | **DONE (диагностика)** | `handleEdgeOffsetCm(config)` возвращал 36 % высоты верхнего фронта блока ящиков: 2 ящика → 15,2 см, 3 → 10,1 см, 4 → 7,6 см. Это значение использовали все модули в 2D и 3D, поэтому при смене числа ящиков ручки двигались у всей кухни |
+| HL-CONST | Заморозка линии | **DONE** | `HANDLE_EDGE_OFFSET_CM = 7.6` (0,36 × 21 см — фронт блока с 4 ящиками). `handleEdgeOffsetCm()` удалён, 2D/3D/угол используют константу. Линия больше не зависит от количества ящиков и от наличия блока |
+| HL-2D | Фронты ящиков на линии | **DONE** | Блок ящиков, стек ящиков мойки и нижний стек пенала получают `anchor {center, top}` — горизонтальная ручка и кноб встают на 7,6 см от верха каждого фронта, а не на 36 % его высоты |
+| HL-3D | Фронты ящиков на линии | **DONE** | В 3D всем фронтам стопок (drawers, hobOven без духовки, мойка, нижний стек пенала) проставлен `handleEdge: "top"`, поэтому `addHandles` использует общий offset. Ящик под духовкой в hobOven сохранён как исключение (36 %) |
+| HL-TESTS | Тесты | **DONE** | `handle-placement.test` — константа 7,6 и связь с 0,36 × 21; `axonometric.test` — при 2/3/4 ящиках верхняя ручка блока совпадает с ручкой базы (<0,01 см) и линия не меняется между конфигурациями; ящик под духовкой пенала — центр 8,15 см от верха; `KitchenScene.render.test` — 2D-y ручки базы и верхнего ящика одинаковы при 2/3/4 ящиках |
+| HL-VERIFY | Проверка | **DONE** | Полный `vitest` 180 файлов / 1860 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS; live (база + блок ящиков, handle `bar`): 2D-y базы и верхнего ящика = `184.8` при 2, 3 и 4 ящиках (дельта 0), нижние ручки меняются только внутри блока; 3D Canvas без JS-ошибок |
+
+### GAP-SHADOW: тёмный зазор на уровне лицевой панели (2026-12-08)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| GS-CAUSE | Почему щели не читались | **DONE (диагностика)** | Тёмная подложка `reveal` лежала на корпусе — в 19 мм позади лицевой плоскости. В 2-мм зазоре были видны светлые торцы створок (`edge`/`edgeBand` в цвете фасада) и светлый корпус; на экране зазор меньше пикселя |
+| GS-WRONG | Первая попытка | **DONE (исправлено)** | Сплошную подложку подняли к лицевой плоскости и затемнили все торцы `edge`/`edgeBand`. Это дало чёрную рамку у каждой створки: сверху/снизу верхних шкафов и по всей высоте пенала, даже где соседа нет. Откатано |
+| GS-FILL | Полоса ровно в зазоре | **DONE** | `addFacadeGapStrips` строит тёмные полосы по фактическим парам панелей: одна плоскость, зазор 0,2–4,5 мм, общий участок по длине. Полоса на 0,1 мм позади лицевой плоскости (`frontOffsetCm = толщина − 0,01`), ширина равна реальному зазору. Сплошной подложки больше нет |
+| GS-PARTIAL | Только общая длина с соседом | **DONE** | Полоса и тёмный торец появляются лишь на пересечении длин панелей: пенал рядом с базой получает их на 84,6 см от низа; выше — цвет фасада. Верх/низ верхнего ряда и торцы ряда остаются без тёмного. Стыки с техникой обрабатываются отдельно (AG-*) |
+| GS-EDGE | Тёмные торцы только в зазоре | **DONE** | `AxFace.gapEdges` задаёт интервалы сторон; `addPrism` режет торец и отдаёт тёмному `reveal` только эти участки. `edgeSpec`/`edgeBandSpec` и Canvas `paintFor` возвращены в цвет фасада — чёрной обводки по периметру нет |
+| GS-BODY | Передняя плоскость корпуса | **DONE** | Полная подложка за фасадами стала ролью `body` (цвет корпуса), поэтому наружные 2-мм щели не читаются чёрными. Тёмным остаётся только `reveal` в стыках фасадов и диагональ угла |
+| GS-TESTS | Тесты | **DONE** | `axonometric.test` — полоса только в стыке модулей (59,9–60,1), у пенала интервал 0–84,6 см, у одиночного верхнего шкафа полос и `gapEdges` нет, между ящиками 2 полосы; `threeAdapter.test` — `reveal` у лицевой плоскости, торцы в зазоре уходят в `reveal`, в `edge`/`edgeBand` их нет. Полный `vitest` 180 файлов / 1865 PASS, 4 skip |
+| GS-VERIFY | Проверка | **DONE** | `tsc`, `eslint`, `next build` PASS; контейнер пересобран. Live WebGL (база + 4 ящика + пенал + 2 верхних шкафа): в стыках тёмные пиксели (RGB ≈ 41,36,31), бок пенала выше базы белый, чёрных кромок по внешнему контуру нет, JS-ошибок нет |
+| AG-GAP | Зазор «фасад — техника» 2 мм | **DONE** | У верхней дверцы над техникой убран лишний отступ 4 мм: `upperHeight = upperBottom − upperTop`, низ створки на линии слота. Зазор до фронта СВЧ — 2 мм; снизу духовки — 2 мм (нижний фасад уже стоял на линии) |
+| AG-STRIP | Тёмная полоса по соседям | **DONE** | Полоса строится по фактическим кромкам: снизу — верх нижнего фасада, сверху — низ верхней дверцы; ширина — по створке, плоскость фасада (`frontOffsetCm = толщина − 0,01`). Между двумя приборами и на внешних кромках полос нет |
+| AG-COLOR | Тон полосы | **DONE** | Новая роль `applianceGap` (`#4a4640`) вместо светлого `seam` (`#b7b4af`): тёмная, но светлее чёрного фронта техники (`#262522`), иначе сливается со стеклом. Материал без освещения — как `reveal` |
+| AG-2D | 2D-схема | **DONE** | Та же высота верхней дверцы; полосы в зазорах техники затемнены до `#4a4640`, линия на `upperBottom` — `#4a4640` |
+| AG-TESTS | Тесты | **DONE** | `axonometric.test` — ровно 2 полосы `applianceGap` по 2 мм, привязаны к кромкам створки и прибора, светлого `seam` в этих зазорах нет; `threeAdapter.test` — материал `#4a4640` и непустая группа. Полный `vitest` 180 файлов / 1866 PASS, 4 skip |
+| AG-VERIFY | Проверка | **DONE** | `tsc`, `eslint`, `next build` PASS; контейнер пересобран. Live WebGL (база + пенал 230 с духовкой внизу и СВЧ): на стыках видна полоса RGB ≈ 74,70,64, зазор 2 мм; Canvas-фолбэк и 2D — линия `#4a4640`; JS-ошибок нет |
+
+### HANDLE-FLOAT: тыльная сторона ручек на фасаде (2026-12-08)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| HF-CAUSE | Причина «левитации» ручек | **DONE (диагностика)** | Плоскость квада ручки в 3D — фасад + 3 мм (`frontHandleFrame = panelThickness + 0.3`), а призма `handle` имела `offset 1,0 / thickness 0,8 см`. Тыл получался на 3 + 2 = 5 мм перед лицевой плоскостью фасада — видимый воздушный зазор |
+| HF-FIX | Прижатие тыльной стороны | **DONE** | `extrusionFor("handle")` → `thickness 1,32 см`: тыл утоплен в фасад на 0,2 мм (без z-fighting), лицо остаётся на +1,3 см, вид спереди не меняется. Покрывает скобу, кноб, угловой модуль и все ряды (единый путь `addHandles`/`panelCircle`) |
+| HF-TESTS | Регресс-тест | **DONE** | `threeAdapter.test`: группа `handle` — min Y = лицевая плоскость − 0,02 см, max Y = +1,3 см |
+| HF-VERIFY | Проверка | **DONE** | `threeAdapter` + `axonometric` 125 PASS, render/threeView 23 PASS, полный `vitest` 180 файлов / 1867 PASS (4 skip); `tsc`, `eslint`, `next build` PASS |
+
+### DESELECT-STAGE: клик по свободной области снимает выбор (2026-12-08)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| DS-STATE | Явный сброс выбора | **DONE** | `ConfiguratorStudio`: `clearSelection = () => setSelectedId(null)`; `activeSelectedId` больше не подменяет `null` первым модулем (fallback сохранён только для устаревшего id после undo/delete) |
+| DS-SVG | 2D-сцены | **DONE** | `KitchenPlan`, `KitchenScene`, `WardrobeScene`, `KitchenAxonometric` получили `onClearSelection`; клик по корневому SVG снимает выбор, если `event.target.closest("[data-module-id]")` пуст. В Plan/Wardrobe добавлен `data-module-id` на группы модулей/секций |
+| DS-3D | WebGL | **DONE** | `KitchenWebGL`: `Canvas onPointerMissed` очищает выбор только без drag; pointer-down/move в capture-фазе помечают движение > 4 px, поэтому OrbitControls не сбрасывает выбор при вращении |
+| DS-PANEL | Согласованность панели | **DONE** | `KitchenPanel`/`WardrobePanel` больше не показывают первый модуль при `selectedId=null`; добавлено состояние «Модуль/секция не выбрана». Клик по модулю/секции возвращает выбор |
+| DS-TESTS | Тесты | **DONE** | `KitchenPlan.render.test` проверяет `data-module-id`; новый `WardrobeScene.render.test` — разметка секций, отсутствие рамки при `null`, наличие рамки при выборе |
+| DS-VERIFY | Проверка | **DONE** | Целевые render-тесты 28 PASS; полный `vitest` 184 файла / 1870 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS. CDP на dev (`:3001`): фасад, план, WebGL, растровая аксонометрия и шкаф — клик по свободной области снимает выбор, клик по модулю/секции оставляет, drag камеры не сбрасывает. Docker-образ пересобран, контейнер `formakub-app-1` перезапущен; health 200, повторная CDP-проверка на `:3000` — PASS (фасад, план, WebGL, шкаф) |
+
+### PANTRY-LOWER-GAP: нижний фасад пенала на одной линии с базой (2026-12-08)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| PG-CAUSE | Почему нижний фасад пенала выше | **DONE (диагностика)** | Для `lowerDrawerCm`/`lowerCm` стояло `height = ... − 0.4` без сдвига `y`: верх держался за линией техники, низ оказывался на `bodyBottom − 0.4` (4 мм), то есть на 2 мм выше базовой линии. Для нижнего стека ящиков `facadeStack` шёл с `bottomGapCm: 0`, и низ был на 2 мм ниже базы |
+| PG-2D | 2D-фасад | **DONE** | `KitchenScene`: высота нижнего ящика/дверцы под техникой `... − FACADE_EDGE_GAP_CM` (2 мм снизу), стек ящиков — `bottomGapCm: FACADE_EDGE_GAP_CM`, `topGapCm: 0` (верхний зазор даёт прибор) |
+| PG-3D | 3D-фасад | **DONE** | `axonometric`: те же правила для `lowerDrawerCm`, `lowerCm` и `facadeStack` нижних ящиков; `y`/верх не двигались |
+| PG-TESTS | Тесты | **DONE** | `axonometric.test` — три варианта пенала (СВЧ-дверца, ящик под низкой духовкой, нижний стек ящиков): низ панели = `modelBoxes[0].z0 + FACADE_EDGE_GAP_CM`. Целевые 97 PASS |
+| PG-VERIFY | Проверка | **DONE** | Полный `vitest` 184 файла / 1871 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS. Docker-образ пересобран, контейнер перезапущен, health 200. CDP на `:3000`: база низ `261.8`; СВЧ-дверца `84.8` → `261.8`; ящик под низкой духовкой `25.3` → `261.8`; стек 3 ящиков нижний `261.8` — все совпали |
+
+### WALL-SOLID: объёмная стена 10 см без мерцания (2026-12-08)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| WS-CAUSE | Причина мерцания | **DONE (диагностика)** | 3D-стена была плоским квадом на `y=0`/`x=0`; задние панели модулей (`bodyBack`) — на тех же плоскостях. Материал стены двусторонний → z-fighting при облёте. Дополнительно `mainWallVisible`/`sideWallVisible` включали стену по камере, и она появлялась/исчезала |
+| WS-FIX | Сплошная L-стена | **DONE** | `threeAdapter` пропускает `role === "wall"` из 2D-сцены и строит стену объёмом `WALL_THICKNESS_CM = 10`; внутренняя плоскость отодвинута на `WALL_GAP_CM = 0.2` от задних панелей. Строятся основная и боковая ноги независимо (прямая кухня без боковой стены тоже получает стену), верх — `wallTop + 160` |
+| WS-SIDES | Нет копланарных граней | **DONE** | Верх/тыл/торцы/лицо собираются отдельными полигонами; при наличии обеих ног боковая начинается от лицевой плоскости основной, без наложения верхних и торцевых граней |
+| WS-TESTS | Тесты | **DONE** | `threeAdapter.test` — прямая кухня: стена есть; объём: `min y = −10`, лицо на `−0.2`, верх > 300; 41 PASS |
+| WS-VERIFY | Проверка | **DONE** | Полный `vitest` 184 файла / 1873 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS. Промежуточный полный прогон под нагрузкой дал таймаут `mass.test` (90 с), отдельный прогон `mass.test` и повторный полный — PASS. Docker пересобран, health 200; CDP-скриншоты WebGL (фронт/бок/тыл) — со стороны стены видна сплошная стена, console errors нет |
+
+### GAP-SHARP: непрерывные швы фасадов (2026-12-08)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| GS-CAUSE-2 | Почему швы рвутся | **DONE (диагностика)** | Тёмная полоса шва (`reveal`) стояла на 0,1 мм позади лицевой плоскости. На косом угле её перекрывали торцы/фаска створок, а 2-мм шов при DPR 1.25 был субпиксельным — линия распадалась на пунктир. Угловые швы страдали сильнее горизонтальных, т.к. сильнее сжимались перспективой |
+| GS-FRONT | Полоса впереди фасада | **DONE** | `REVEAL_FRONT_OFFSET_CM = 0.1` (1 мм): полосы фасадных и приборных швов вынесены вперёд лицевой плоскости. На косом угле их больше не перекрывают торцы и 1-мм фаска |
+| GS-DPR | Разрешение WebGL | **DONE** | `RENDER_SETTINGS.dpr` поднят с `[1.25, 1.75]` до `[1.75, 2]`; на Retina шов рисуется ~2 px, на 1x — ~1 px без разрывов. SMAA уже включён в `KitchenPostFX` |
+| GS-TESTS | Тесты | **DONE** | Обновлены ожидания `frontOffsetCm` для фасадного и приборного шва; `axonometric` + `threeAdapter` 128 PASS |
+| GS-VERIFY | Проверка | **DONE** | Полный `vitest` 184 файла / 1873 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS. Docker пересобран, health 200. CDP-скриншоты `:3000` на DPR 1 и 2: вертикальный шов между верхними створками непрерывный (до правки — пунктир), ошибок в консоли нет |
+
+### GAP-STENCIL: screen-space маска швов (2026-12-08)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| GST-CAUSE | Почему линия всё ещё исчезала | **DONE (диагностика)** | 2-мм шов при удалении/косом угле проецируется меньше пикселя. Плоская полоса и GL-линия 1 px в этой ситуации то исчезают, то дают пунктир; MSAA/SMAA не создаёт недостающие пиксели |
+| GST-MASK | Маска швов | **DONE** | `threeAdapter` отдаёт `gapLines` (центральные линии всех `reveal`/`applianceGap`); `GapStencilOverlay` рисует их экранно-толстым `Line2` (`linewidth 2`, `side: DoubleSide` для отрицательного mirror-scale) в stencil-буфер, без цвета |
+| GST-COMPOSITE | Композиция | **DONE** | В том же RenderPass полноэкранный тёмный overlay с `stencilFunc=Equal` окрашивает маску; линия проходит через SMAA композера. `stencil: true` в GL, composer target с `stencilBuffer: true` |
+| GST-DEPTH | Нет z-fighting | **DONE** | `reveal`/`applianceGap` получили `depthWrite: false`, линия стоит на их плоскости; GL-линия больше не спорит с quad'ом шва. Старый физический сдвиг 1 мм убран |
+| GST-TESTS | Тесты | **DONE** | `threeAdapter.test`: `gapLines` непустые, материал `reveal` с `depthWrite: false`; `axonometric` + `threeAdapter` 129 PASS |
+| GST-VERIFY | Проверка | **DONE** | Полный `vitest` 184 файла / 1874 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS. Docker пересобран, health 200; CDP-скриншоты `:3000` DPR 1/2 под углом и с разным zoom — шов непрерывный, console errors нет |
+| GST-TONE | Убрать избыточную черноту | **DONE** | `Line2` 2 → 1,2 px; overlay `#211e1b` → `#4a4640`, alpha 1 → 0,85; материал `reveal` и raster-fill тоже `#4a4640`. Шов остаётся непрерывным, но тон совпадает с приборным зазором и не выглядит «чёрной лентой» |
+| GST-TONE-VERIFY | Проверка тона | **DONE** | `axonometric` + `threeAdapter` 129 PASS; полный `vitest` 184 файла / 1874 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS; Docker пересобран, health 200; CDP DPR 2 под углом — тонкий серо-коричневый шов без разрывов |
+
+### LIGHT-BALANCE: выравнивание света сторон A/B (2026-12-08)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| LB-CAUSE | Сторона A в тени | **DONE (диагностика)** | Ключевой directional light (`1.35`) светит с одной стороны; графитовый фасад на стороне A уходит в тень, статичный шов `#4a4640` почти сливается |
+| LB-PRESET-A | Первый пресет | **DONE (эксперимент)** | hemisphere `0.38→0.48`, fill `0.75→0.95`, key `1.35→1.25`; сторона A стала светлее, но на графите контраст шва всё ещё слабый |
+| LB-PRESET-B | Итоговый пресет | **DONE** | ambient `0.26→0.30`, hemisphere `0.38→0.55`, key `1.35→1.20`, fill `0.75→1.10`, второй fill `0.55→0.70`; тень на A ослаблена, пересвета B на скриншотах нет |
+| LB-LIMIT | Ограничение | **DONE (зафиксировано)** | Свет улучшает читаемость фасадов, но не решает полностью контраст статичного экранного шва на графите; следующим шагом нужен адаптивный цвет шва по яркости фасада (`#4a4640` для светлых, `#b7b4af` для тёмных) |
+| LB-VERIFY | Проверка | **DONE** | CDP-скриншоты на dev: графитовый фасад (`lmdf-162pe`), угловая и прямая кухня, стороны A/B; `tsc`, `eslint` PASS; Docker пересобран, health 200 |
+
+### CHANDELIER: домашняя люстра вместо бокового окна (2026-12-08)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| CH-CAUSE | Почему не «по-домашнему» | **DONE (диагностика)** | Ключом были три развёрнутых «студийных» directional + point: фасады светлели/темнели от ориентации, точечный источник выжигал глянцевую варочную белым пятном, освещение читалось как студия, а не комната |
+| CH-PANEL | Потолочная панель | **DONE** | Вместо point — `rectAreaLight` 280×170 см (не больше), высота `max.z + max(90, 0.35·radius)`, цвет `#ffe9cf`, интенсивность 0.95, повёрнута вниз; даёт мягкий верхний свет и широкие блики |
+| CH-SPOT | Тени | **DONE** | `spotLight` оставлен только для мягких теней: angle 0.95, penumbra 1, intensity 1.1, shadow map 2048, radius 5 |
+| CH-FILLS | Симметричная заливка | **DONE** | Четыре directional по углам комнаты с равной интенсивностью 0.26 и тёплым `#ffe8d4`, все через `lightTarget` в центр габарита; `lightSide` удалён — перекос зависел от mirror |
+| CH-ENV | Убрать студийный HDRI | **DONE** | `studio_small_08_1k.hdr` (одна яркая сторона → IBL светил только ногу B) заменён на процедурную эквид-текстуру: вертикальный градиент без азимутальных вариаций, `EquirectangularReflectionMapping`, `environmentIntensity 0.6`. Отражения остаются, направленного перекоса нет |
+| CH-AIM | Цель света | **DONE** | `lightTarget` больше не копирует точку орбиты камеры, а ставится в центр габарита (`worldCenter`): панорамирование не уводит пятно на одну ногу |
+| CH-AMBIENT | База | **DONE** | Вечерний баланс: ambient 0.30, hemisphere 0.45 (`#ffe8cd` / `#3a322a`), панель 1.1 `#ffd9a8`, spot 1.0 `#ffe2be`; AgX 1.04 без изменений. Ambient поднят специально: это единственный свет, который достаёт в угол ноги A |
+| CH-SYMMETRY | Проверка A/B | **DONE** | Тест симметрии через «Отразить вид»: mirrored-кадр против зеркала обычного — mean diff 0.93/255, p99 = 6, т.е. свет не выбирает сторону экрана (было бы видно как градиент). Плюс скриншоты L-кухни и прямой кухни |
+| CH-HOB | Варочная не выгорает | **DONE** | `hob`: roughness 0.12→0.3, clearcoat стал настраиваемым (`0.2` вместо жёстких 0.75), `envMapIntensity` 0.35 — чёрное стекло остаётся чёрным под верхним светом |
+| CH-METRIC | Равномерность | **DONE** | Скриншоты 1600×1000 DPR2, дефолтная кухня: верхний ряд 168.7/170.7, пенал 164.7, база 159.5/162.2 — разброс 6.7 %. База темнее на ~7 % закономерно: она под столешницей, верхний свет туда не достаёт |
+| CH-VERIFY | Проверка | **DONE** | `tsc`, `eslint` чисто; `vitest src/lib/configurator` 63 файла / 772 PASS; CDP-скриншоты светлого (`101SM`) и графитового (`lmdf-162pe`) декора, три ракурса, console errors нет. GTAO ослаблен (`blendIntensity` 0.55→0.32, radius 5→3.5), чтобы угол не уходил в тень |
+| CH-GLOW | Видимый след люстры | **DONE** | Аддитивные градиенты: пятно на полу под люстрой (opacity 0.8) и тёплый отсвет на стене над кухней (opacity 0.5, стоит вплотную к стене, за мебелью — depth-тест сам скрывает его за шкафами). Дают «направление света», которого не хватало плоской заливке |
+| CH-LIMIT | Ограничение | **DONE (зафиксировано)** | Истинного GI нет; равномерность достигнута симметричной заливкой и площадным светом, а не переотражениями. Для фотореализма нужен запечённый AO/lightmap или Cycles-пайплайн |
+
+### SUPPORTS-BLACK: круглые чёрные опоры (2026-12-09)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| SP-CAUSE | Почему металл и квадрат | **DONE (диагностика)** | `axonometric` рисовал опору как брусок 3,2×3,2 см через `addBoxFaces`, а `threeAdapter` мапил роль `support` на материал `metal` (`#b9bcc0`, metalness 0.95). Отсюда «хром» и квадратное сечение |
+| SP-SHAPE | Круглая опора | **DONE** | `addSupportLeg`: ствол Ø44 мм (12 сегментов) + верхняя площадка Ø50×2,5 мм + верхний торец, высота `baseGapCm`, роль `support`; `SUPPORT_LEG_FACES = 25` |
+| SP-MATERIAL | Глубокий чёрный | **DONE** | Материал `support`: `#0d0d0d`, roughness 0.85, metalness 0, pattern `matte`, `envMapIntensity 0.06`; `case "support"` больше не `metal`. В Canvas-рендере роль `support` — `#0b0b0b` + matte |
+| SP-MATTE | Убрать «хромовую» половину | **DONE** | Сначала `metalness 0.15 / roughness 0.55 / env 0.3` давали широкий блик; затем при `metalness 0 / roughness 0.85 / env 0.06` осталась вторая причина: заполнение из четырёх углов даёт разную освещённость граней цилиндра, и на почти чёрном альбедо это вертикальная граница «чёрное/серое» на всех ножках. Итог: `color #050505`, `roughness 1`, `metalness 0`, `envMapIntensity 0`, **`emissive #0e0e0e` при intensity 1** — постоянная составляющая выравнивает ствол (замер по ширине ножки: 15–24/255) |
+| SP-TEST | Тест материала | **DONE** | `threeAdapter.test`: материал `support` существует, metalness 0, roughness ≥ 0.8, envMapIntensity ≤ 0.1, emissiveIntensity > 0 |
+| SP-TESTS | Тесты | **DONE** | Тесты `axonometric` переведены на `legs × SUPPORT_LEG_FACES`; новый тест «опоры круглые: больше шести граней на ногу» |
+| SP-VERIFY | Проверка | **DONE** | `tsc`, `eslint` чисто; `vitest src/lib/configurator` 63 файла / 773 PASS; CDP-скриншоты WebGL (сбоку ножки видны) и Canvas — опоры чёрные, сечение круглое |
+
+### SUPPORTS-INSET: передние ножки убраны из цоколя (2026-12-09)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| SI-CAUSE | Пересечение с цоколем | **DONE (диагностика)** | Цоколь занимает `y = depth − inset + 0.2 … +1.8`, а передняя ножка Ø44 стояла центром на `depth − inset`: её передняя точка выходила на 4 мм за переднюю плоскость цоколя |
+| SI-FIX | Сдвиг вглубь | **DONE** | `frontSupportCenter(depth, inset) = max(depth/2, depth − inset − r − 0.3)`; `r = SUPPORT_LEG_RADIUS_CM = 2.2`, зазор 3 мм. Цоколь не двигался. Применено и к main-, и к side-ногам |
+| SI-TEST | Тест на непересечение | **DONE** | Новый тест: с включённым цоколем для каждой грани `support` максимальная координата (y для main, x для side) ≤ задней плоскости цоколя; проверяется, что хотя бы одна грань попала в выборку |
+| SI-VERIFY | Проверка | **DONE** | `tsc`, `eslint` чисто; `vitest src/lib/configurator` 63 файла / 774 PASS; CDP WebGL и контейнер `:3000` — ножки видны только за торцами цоколя и сбоку, сквозь цоколь не выступают |
+
+### SUPPORTS-WHITE: белые матовые опоры (2026-12-09)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| SW-MAT | Белый пластик | **DONE** | `support`: `#f4f2ee`, roughness 0.7, metalness 0, matte, `envMapIntensity 0.35`; `emissive` убран. В Canvas-палитре роль `support` — `#f2efe9` + matte |
+| SW-REASON | Почему не чёрный | **DONE** | На почти чёрном материале любая разница освещённости граней цилиндра читалась как «половина серая»; на белом пластике объём выглядит естественно, а «двухцветность» исчезает |
+| SW-VERIFY | Проверка | **DONE** | `tsc` 0, `eslint` чисто, `vitest src/lib/configurator` 63 файла / 775 PASS; Docker пересобран, health 200; CDP `:3000` DPR 1 и 2 — ножки белые, круглые, однородные |
+
+### HANDLE-MATTE: ручки без серебристых отблесков (2026-12-09)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| HM-CAUSE | Почему серебро | **DONE (диагностика)** | `handle`: metalness 0.8, roughness 0.32, envMapIntensity 0.7 + анизотропия. Металл отражает окружение: на стороне B ручка целиком «серебряная», на A — фронт чёрный, верх и торцы серебряные |
+| HM-FIX | Матовый чёрный | **DONE** | `handle`: `color #050505`, roughness 1, metalness 0, pattern matte, `envMapIntensity 0`, `specularIntensity 0`, `emissive #0f0f0f` intensity 1; анизотропия убрана. В Canvas-палитре роль `handle` — `#141414` + matte |
+| HM-TEST | Тесты | **DONE** | Обновлён старый тест (цвет/металличность) и добавлен новый: metalness 0, roughness ≥0.8, envMapIntensity ≤0.05, emissiveIntensity >0 |
+| HM-VERIFY | Проверка | **DONE** | `tsc` 0, `eslint` чисто, `vitest src/lib/configurator` 63 файла / 776 PASS; Docker пересобран, health 200; CDP `:3000` — ручки на A и B чёрные, ядро 19/255, разброс по граням в пределах AA |
+
+### ROOM: открытая комната вокруг кухни (2026-12-09)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| RM-GEOM | Стены и потолок | **DONE** | `KitchenWebGL` получил `KitchenRoom`: две боковые стены (10 см), задняя стена и потолок (`room.height = max(260, max.z + 40)`), плинтус 8×1,5 см по трём стенам. Задняя стена комнаты стоит на 14 см позади существующей L-стены кухни, чтобы не перекрывать тёплый отсвет |
+| RM-FLOOR | Пол по комнате | **DONE** | `threeAdapter`: `roomHalf = min(340, max(190, radius × 1.2))`, `floorSize = roomHalf × 2` — вместо плоскости «+2200 см» пол конечный, `textureRepeat` пересчитывается от нового размера, поэтому плашки ламината сохраняют масштаб |
+| RM-OPEN | Открытая комната | **DONE** | Стена/задняя стена/потолок скрываются в `useFrame`, если камера оказывается снаружи (кукольный домик): обзор всегда внутрь, орбита не ограничена |
+| RM-LIGHT | Свет | **DONE** | Стены/потолок не отбрасывают тени (`castShadow=false`), принимают тени; люстра и 4 fill не менялись. Тёплый отсвет на стене снова виден (задняя стена комнаты отодвинута) |
+| RM-TEST | Тест | **DONE** | `threeAdapter.test`: `room.half` в диапазоне 190–340, `room.height ≥ 260`, `floorSize = 2 × half` |
+| RM-VERIFY | Проверка | **DONE** | `tsc` 0, `eslint` чисто, `vitest src/lib/configurator` 63 файла / 777 PASS; Docker пересобран, health 200; CDP `:3000` — фронт/угол/бок, стены и плинтус на месте, пол без пустоты |
+
+### ROOM-WALL: старая L-стена убрана (2026-12-09)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| RW-REMOVE | Без дубля стены | **DONE** | Из `threeAdapter` удалено построение отдельной L-стены (10 см, «верх +160 см») и неиспользуемые `WALL_THICKNESS_CM`/`WALL_GAP_CM`; плоские грани роли `wall` по-прежнему отбрасываются, стену даёт `KitchenRoom` |
+| RW-FLUSH | Стена вплотную | **DONE** | Задняя стена комнаты стоит на `backZ + 0.4 см` (как прежние 2 мм зазора), иначе верхние шкафы «висели» в 14 см от стены. `glow` перенесён на `room.back − 0.4` (плоскость стены), снова виден над кухней |
+| RW-TEST | Тесты | **DONE** | Удалены три теста геометрии L-стены; тест пола теперь проверяет, что группы `wall` больше нет; тест комнаты остался |
+| RW-VERIFY | Проверка | **DONE** | `tsc` 0, `eslint` чисто (0 warnings), `vitest src/lib/configurator` 63 файла / 774 PASS; контейнер пересобран, health 200; CDP `:3000` — фронт/угол/бок без щелей и дублей, отсвет на стене виден |
+
+### ROOM-CORNER: угловая кухня встаёт в угол комнаты (2026-12-09)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| RC-DATA | Флаг угла | **DONE** | `threeAdapter.room` получил `corner: scene.collision.sideLen > 0` и `back`; для угловой кухни мир строится от плоскости угла |
+| RC-GEOM | Стены по ногам A/B | **DONE** | `KitchenRoom` для угловой кухни ставит заднюю стену на `back` (вплотную к ноге A) и боковую на плоскости угла (`x = mirror ? 0 : 2·center.x`), а две другие — на `half` от кухни. Прямая кухня остаётся симметричной |
+| RC-OPEN | Открытость | **DONE** | Каждая стена скрывается, если камера снаружи своей плоскости; в угловой комнате добавлена четвёртая (передняя) стена, которая скрывается при обычном ракурсе |
+| RC-TEST | Тест | **DONE** | `room.corner === true` для `cornerKitchen()`, `false` для `directKitchen()` |
+| RC-VERIFY | Проверка | **DONE** | `tsc` 0, `eslint` чисто, `vitest src/lib/configurator` 63 файла / 774 PASS; контейнер пересобран, health 200; CDP dev — L-кухня (`cr2-normal`, `cr2-mirrored`), прямая — `straight2-*`, прод — `prodok-*` |
+
+### ROOM-PLANES: стены комнаты по фактическим плоскостям кухни (2026-12-09)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| RP-CAUSE | Кухня уходила за стену | **DONE (диагностика)** | Угол комнаты был привязан к каноническим `x=0, y=0`; при повороте плана кухня занимает другую четверть, и стена проходила по шкафам |
+| RP-COLLECT | Плоскости из граней | **DONE** | `threeAdapter` собирает координаты граней роли `wall` (медиана по нормали ±x/±y) и отдаёт `room.wallX/wallZ` в мире, вместо `backZ=−min.y` и `x=0` |
+| RP-RECT | Прямоугольник комнаты | **DONE** | `KitchenRoom` считает внутренние плоскости (`wall − dir·0.4`), комнату откладывает от них внутрь (`±half`), прямоугольник сортируется; скрытие стен по камере не изменилось |
+| RP-TEST | Тест на вложенность | **DONE** | Для ориентаций 0/90/180/270 прямоугольник комнаты обязан содержать `bounds` кухни (x и z) |
+| RP-VERIFY | Проверка | **DONE** | `tsc` 0, `eslint` чисто, `vitest src/lib/configurator` 63 файла / 776 PASS; контейнер пересобран, health 200; CDP dev — L-кухня `cornerfix-*`, прод — `prodfix-*` |
+
+### ROOM-SIZE: комната вмещает кухню целиком (2026-12-09)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| RS-CAUSE | Длинный прогон за стеной | **DONE (диагностика)** | `half` считается от 3D-радиуса (`1.2·radius`) и может быть меньше длины ноги: противоположная стена проходила по кухне |
+| RS-FIX | Размер от вылета | **DONE** | `room.sizeX/sizeZ = max(half, вылет от стены + 40 см)`; `KitchenRoom` для угловой комнаты использует `sizeX/sizeZ`, для прямой — прежние `±half`. `floorSize = 2·max(half, sizeX, sizeZ)` |
+| RS-TEST | Тесты | **DONE** | Вложенность прямоугольника в `bounds` для 0/90/180/270 и отдельный тест длинной угловой кухни (4×60 + 2×60 на боковой ноге) |
+| RS-VERIFY | Проверка | **DONE** | `tsc` 0, `eslint` чисто, `vitest src/lib/configurator` 63 файла / 777 PASS; контейнер пересобран, health 200; dev L-кухня `longfix-*`, прод `prodsize-*` |
+
+### ROOM-AIR: больше пространства в комнате (2026-12-09)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| RA-SIZE | Маржа и минимум | **DONE** | `sizeX/sizeZ = max(half, вылет от стены + 100 см)` (было +40), `half = min(380, max(230, radius × 1.2))` (было 190–340) — комната перестаёт читаться «капсулой» |
+| RA-TEST | Тесты | **DONE** | Порог `room.half` обновлён на 230–380; тесты вложенности (0/90/180/270 и длинная угловая кухня) проходят |
+| RA-VERIFY | Проверка | **DONE** | `tsc` 0, `eslint` чисто, `vitest src/lib/configurator` 63 файла / 777 PASS; контейнер пересобран, health 200; dev `bigroom-*`, `bigstraight-*`, прод `prodbig-*` |
+
+### ROOM-AIR-2: ещё больше пространства (2026-12-09)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| RA2-SIZE | Вторая итерация | **DONE** | `half = min(480, max(280, radius × 1.35))` (было 230–380), маржа от кухни 160 см (было 100). Пол `2·max(...)` |
+| RA2-TEST | Тесты | **DONE** | Порог `room.half` 280–480; вложенность (0/90/180/270 + длинная L) проходит |
+| RA2-VERIFY | Проверка | **DONE** | `tsc` 0, `eslint` чисто, `vitest src/lib/configurator` 63 файла / 777 PASS; контейнер пересобран, health 200; dev `biggerstraight-*`, прод `prodhuge-*` |
+
+### CORNER-SEAM: 2-мм шов на угловом модуле (2026-12-09)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| CS-CAUSE | Шов не читался | **DONE (диагностика)** | Широкий `reveal`-клин (0.58…`t+0.06`) читался как тёмная плашка и оставлял открытый клин корпуса; 2-мм шов по кромкам створок не рисовался |
+| CS-FIX | Полосы 2 мм | **DONE** | По кромкам угловых створок добавлены две тёмные полосы шириной `FACADE_EDGE_GAP_CM` (2 мм) на передних плоскостях у линии пересечения; клин закрыт тёмной диагональю, чтобы не просвечивал корпус |
+| CS-TEST | Тест | **DONE** | В сцене углового модуля есть ≥2 `reveal`-грани с горизонтальным размером ровно 0.2 см |
+| CS-VERIFY | Проверка | **DONE** | `tsc` 0, `eslint` чисто, `vitest src/lib/configurator` 63 файла / 778 PASS; контейнер пересобран, health 200; скриншоты dev `seam2-*`, прод `prodseam-*` |
+
+### CORNER-MITER: угол створок с зазором 2 мм по диагонали (2026-12-09)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| CM-CAUSE | Почему шва нет | **DONE (диагностика)** | Угловые створки — прямоугольники, начинавшиеся в 2 мм от точки угла: толщины пересекались, настоящей щели не было; к соседу зазор был 2+1=3 мм, между обычными 1+1=2 мм |
+| CM-FIX | 1 + 1 = 2 мм | **DONE** | Со стороны угла створка отступает на `FACADE_NEIGHBOR_GAP_CM` (1 мм), с дальнего торца — 2 мм; на диагонали между створками 2 мм. Клин закрыт тёмной диагональю, тёмные полосы шва остались |
+| CM-TEST | Тесты | **DONE** | Существующий тест на 2-мм полосы + полный прогон конфигуратора |
+| CM-VERIFY | Проверка | **DONE** | `tsc` 0, `eslint` чисто, `vitest src/lib/configurator` 63 файла / 778 PASS; контейнер пересобран, health 200; dev `seam4-*`, прод `prodseam2-*` |
+
+### CORNER-POST: стойка угла и 2-мм шов без наложения (2026-12-09)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| CP-CAUSE | Створки пересекались | **DONE (диагностика)** | Прямоугольные створки начинались в 2 мм от угла, их толщины пересекались — щели не было; клин корпуса просвечивал |
+| CP-FIX | Стойка + шов | **DONE** | Створка начинается за угловой стойкой: `x = толщина фасада + 2 мм`; стойка (торец корпуса) закрыта гранями, шов — тёмная полоса 2 мм на каждой передней плоскости. Пересечения створок больше нет |
+| CP-TEST | Тесты | **DONE** | Полный прогон конфигуратора, включая 2-мм полосы `reveal` |
+| CP-VERIFY | Проверка | **DONE** | `tsc` 0, `eslint` чисто, `vitest src/lib/configurator` 63 файла / 778 PASS; контейнер пересобран, health 200; dev `seam5-*` |
+
+### CORNER-RULES: угловые швы по общим правилам (2026-12-09)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| CR-OFFSET | Тот же frontOffset | **DONE** | Тёмные полосы угла (нижний и верхний `wallCorner`) теперь получают `frontOffsetCm = panelThicknessCm + REVEAL_FRONT_OFFSET_CM` — ровно как полосы из `addFacadeGapStrips`, поэтому в WebGL выносятся на 1 мм вперёд и не перекрываются створкой |
+| CR-TEST | Паритет с обычным швом | **DONE** | Тест сравнивает `frontOffsetCm` угловых полос со смещением обычного шва — должны совпадать |
+| CR-VERIFY | Проверка | **DONE** | `tsc` 0, `eslint` чисто, `vitest src/lib/configurator` 63 файла / 778 PASS; контейнер пересобран, health 200; dev `offset1-*` |
+
+### CORNER-ONE-SEAM: один диагональный шов вместо двух (2026-12-09)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| CO-CAUSE | Два зазора | **DONE (диагностика)** | Рисовались две тёмные полосы — по одной на каждой передней плоскости; под углом видно обе, плюс стойка между ними |
+| CO-FIX | Один шов | **DONE** | Вместо двух полос — одна диагональная `reveal`-полоса 2 мм по внешнему ребру стойки (низ и верх), с тем же `frontOffsetCm`, что у обычных швов |
+| CO-TEST | Тест | **DONE** | У угла ровно одна тонкая `reveal`-грань с пролётом 0.2 см по X и Y и общим frontOffset |
+| CO-VERIFY | Проверка | **DONE** | `tsc` 0, `eslint` без предупреждений, `vitest` 63 файла / 778 PASS; контейнер пересобран, health 200; dev `onegap-*` |
+
+### CORNER-PHYSICAL: физический зазор без накладок (2026-12-09)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| CX-RULE | Правило владельца | **DONE** | Обе створки отодвинуты от угла на **толщину фасада + 1 мм**; пересечения нет, между ними 2 мм |
+| CX-FIX | Без нарисованных линий | **DONE** | Убраны угловая стойка, диагональная накладка и полосы. Подложка за створками — `reveal` (тёмная), поэтому в физической щели виден шов, как у обычных стыков |
+| CX-TEST | Тест | **DONE** | Угловой модуль имеет длинную тёмную подложку (`reveal`, пролёт > 15 см); нарисованных 2-мм полос больше нет |
+| CX-VERIFY | Проверка | **DONE** | `tsc` 0, `eslint` без предупреждений, `vitest src/lib/configurator` 63 файла / 778 PASS; контейнер пересобран, health 200; dev `physgap-*` |
+
+### CORNER-MASK: screen-space маска шва угла (2026-12-09)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| CMK-WHY | У угла не было маски | **DONE (диагностика)** | Обычные швы дают `gapEdges` → `gapLines` → stencil-линию; у угла шов идёт по линии пересечения плоскостей, пары створок на одной плоскости нет |
+| CMK-FIX | Вырожденная грань | **DONE** | В углу (низ и верх) добавлена `reveal`-грань нулевой ширины по линии `(ts+t, tm+t)` с `frontOffsetCm`; `threeAdapter` строит из неё ровно один `gapLine`, overlay рисует 1,2-px линию в stencil, как у остальных швов |
+| CMK-TEST | Тест | **DONE** | В сцене угла есть `reveal`-грань с нулевыми X/Y пролётами и заданным `frontOffsetCm` |
+| CMK-VERIFY | Проверка | **DONE** | `tsc` 0, `eslint` чисто, `vitest src/lib/configurator` 63 файла / 778 PASS; контейнер пересобран, health 200; прод `prodmask-*` |
+
+### CORNER-PARITY: настройки шва как у обычных модулей (2026-12-09)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| CP-BACKING | Подложка в цвет корпуса | **DONE** | Угловые ноги используют `body`-подложку (было `reveal`), как обычные модули |
+| CP-STRIP | Одна диагональная полоса 2 мм | **DONE** | Одна `reveal`-полоса шириной 2 мм по нормали (по 0.141 см на ось), `frontOffsetCm = t + 1 мм` |
+| CP-MASK | Маска | **DONE** | Вырожденная грань по линии угла → один `gapLine`, overlay 1,2 px `#4a4640` @0.85 |
+| CP-TEST | Тест | **DONE** | Подложка `body` с длинным пролётом; ровно одна полоса 0.141×0.141 см; ровно одна вырожденная грань маски |
+| CP-VERIFY | Проверка | **DONE** | `tsc` 0, `eslint` чисто, `vitest` 63 файла / 778 PASS; контейнер пересобран, health 200; dev `readable-*`, прод `prodfinalseam-*` |
+
+### CORNER-ONE-LINE: убрана вторая (экранная) линия угла (2026-12-09)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| CL-CAUSE | Две линии | **DONE (диагностика)** | Физическая 2-мм диагональная полоса и экранный `gapLine` не совпадали по смещению (маска вынесена на 1 мм вперёд), под углом читались как две параллельные линии |
+| CL-FIX | Одна линия | **DONE** | Вырожденная грань маски на углу удалена (низ и верх) — осталась одна диагональная полоса 2 мм с `frontOffset`; обычные швы не тронуты |
+| CL-TEST | Тест | **DONE** | У угла ровно одна полоса 0.141×0.141 см и **нет** вырожденных `reveal`-граней |
+| CL-VERIFY | Проверка | **DONE** | `tsc` 0, `eslint` чисто, `vitest` 63 файла / 778 PASS; контейнер пересобран, health 200; dev `oneline-*` |
+
+### CORNER-MASK-ALIGNED: маска ровно на шве угла (2026-12-09)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| MA-CAUSE | Маска слева от шва | **DONE (диагностика)** | `threeAdapter` строит `gapLine` только для осевых плоскостей и сдвигает на `frontOffset` (1 мм); для диагонального шва это давало вторую линию рядом |
+| MA-FIX | Явная линия | **DONE** | В `AxFace` добавлено `gapLine {a,b}`; `threeAdapter` кладёт её в `gapLines` без осевых допущений. У диагональной полосы угла (низ и верх) линия задана по её центру (`+seamHalf/2`), без `+1 мм` |
+| MA-TEST | Тест | **DONE** | У угла ровно одна полоса 2 мм; её `gapLine` совпадает с центром полосы по x/y и идёт по высоте |
+| MA-VERIFY | Проверка | **DONE** | `tsc` 0, `eslint` чисто, `vitest` 63 файла / 778 PASS; контейнер пересобран, health 200; dev `aligned-*`, прод `prodaligned-*` |
+
+---
+
+## Итоги 2026-12-09 (сессия WebGL/визуал)
+
+Все пункты ниже — **DONE**, проверены `tsc`, `eslint`, `vitest src/lib/configurator` (63 файла / 778 PASS), прод-сборкой и контейнером (`formakub-app-1`, health 200).
+
+| Блок | Что сделано | Записи |
+|---|---|---|
+| Освещение | «Люстра»: потолочная RectAreaLight-панель вместо point, spot только для теней, 4 симметричных fill, симметричное окружение вместо студийного HDRI, выровнены A/B, тёплый отсвет на стене, вечерний баланс | CHANDELIER, ROOM-AIR |
+| Опоры | Круглые Ø44/Ø50 (12 сегментов), глубокий чёрный → затем белый матовый пластик; сдвиг вглубь на 2,5 см, чтобы не пересекать цоколь | SUPPORTS-BLACK, SP-*, SUPPORTS-INSET, SUPPORTS-WHITE |
+| Ручки | Матовый чёрный без серебристых отражений: metalness 0, env 0, specularIntensity 0, emissive; анизотропия убрана | HANDLE-MATTE |
+| Комната | Открытая комната: стены по фактическим плоскостям кухни, угловая кухня в углу, размеры от вылета (маржа 160 см, минимум 280), пол по комнате, плинтус, потолок, скрытие стен при облёте | ROOM, ROOM-CORNER, ROOM-PLANES, ROOM-SIZE, ROOM-AIR, ROOM-AIR-2 |
+| Старая стена | Удалена отдельная L-стена из `threeAdapter`; стену даёт только `KitchenRoom` | ROOM-WALL |
+| Угловой шов | Физический зазор (толщина фасада + 1 мм с каждой стороны), одна диагональная полоса 2 мм с `frontOffset`, явный `gapLine` по центру полосы (без второй линии), низ и верх | CORNER-SEAM, CORNER-POST, CORNER-ONE-SEAM, CORNER-RULES, CORNER-MASK, CORNER-ONE-LINE, CORNER-PARITY, CORNER-MASK-ALIGNED |
+| Тесты | 778 PASS, включая: 2-мм шов, вложенность комнаты для 0/90/180/270, длинная L, материал опор/ручек, `gapLine` по центру полосы | — |
+
+### APPLIANCE-BOX-GEOMETRY: металлический бокс вплотную к фасаду и сужение у цоколя (2026-12-11)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| AB-DEPTH | Верх бокса к тыльной стороне фасада | **DONE** | Для `leg === "main"` верхняя часть: `y1 = depth - 0.01`; для стороны B: `x1 = depth - 0.01`; 0.01 — только защита от z-fighting |
+| AB-PLINTH | Сужение в зоне цоколя | **DONE** | `plinthInset = Math.min(LEG_FRONT_INSET_CM, Math.max(1, depth / 4))`; нижняя передняя грань `depth - plinthInset`, поэтому задняя плоскость цоколя (`depth - plinthInset + 0.2`) не пересекает технику |
+| AB-SPLIT | Две части бокса | **DONE** | Нижняя `z=0..baseGapCm` глубиной `depth - plinthInset`; верхняя `z=baseGapCm..box.z1` глубиной `depth - 0.01`; обе через `addBoxFaces(..., "appliance", 1, id)` |
+| AB-SIDE | Оси стороны B | **DONE** | Для `leg === "side"` глубина идёт по X, ширина по Y; ширина сохранена с боковыми отступами 0.15 см |
+| AB-BODY | Деревянные грани | **DONE** | `bodySide/bodyTop/bodyBottom/bodyBack`, передняя подложка и кромки у facade-only техники по-прежнему не рисуются |
+| AB-TEST | Тесты геометрии | **DONE** | `appliances-modules.test.ts`: все три типа техники — нет body-ролей, есть `appliance`, нижняя точка `z=0`; верх начинается с `baseGapCm`; верхняя грань `depth - 0.01`; нижняя `depth - plinthInset` и не дальше `depth - plinthInset + 0.2`; отдельный тест стороны B по X |
+| AB-VERIFY | Проверка | **DONE** | `tsc --noEmit` 0; `eslint .` чисто; `vitest run --no-file-parallelism` 185 файлов PASS / 3 skip, 1920 тестов PASS / 4 skip; `npm run build` PASS; Docker-образ пересобран, health 200 |
+
+### UPPER-MEZZANINE-INHERIT: глубина нового верхнего модуля и его антресоли (2026-12-12)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| UMI-DEPTH | Глубина верхнего модуля | **DONE** | `addModule` по-прежнему берёт глубину из активного верхнего ряда (первый обычный шкаф, иначе угол/дефолт), зажимает в min/max типа и применяет к ряду |
+| UMI-HELPER | Активная глубина антресоли | **DONE** | Добавлены `activeMezzanineDepth` (значение общего ползунка `mezzanineDepthRange.valueCm`) и `mezzanineDefaultsForNewModule` |
+| UMI-ADD | Антресоль нового шкафа | **DONE** | При включённой на всех антресоли новый модуль получает `shelves: 1` и действующую глубину: `depth` для main, `sideDepth` для второй ноги `wallCorner` |
+| UMI-BULK | Массовое включение | **DONE** | `withMezzanineForAll` новым антресолям сразу проставляет действующую общую глубину, а не оставляет `undefined` |
+| UMI-FALLBACK | Нет активных антресолей | **DONE** | Если антресолей ещё нет, глубина не задаётся — модуль берёт глубину верхнего ряда, поведение прежнее |
+| UMI-TEST | Тесты | **DONE** | `mezzanine.test.ts`: новый прямой шкаф наследует 50 см вместо 35; угловой — раздельные main/side; без активных антресолей — fallback; обновлены ожидания `withMezzanineForAll` |
+| UMI-VERIFY | Проверка | **DONE** | `tsc --noEmit` 0; `eslint .` чисто; полный serial `vitest` 185 файлов PASS / 3 skip, 1923 теста PASS / 4 skip; `npm run build` PASS; Docker-образ пересобран, health 200 |
+
+### CORNER-SIDE-B-WINDING: нормали стороны B углового модуля (2026-12-12)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| CSB-CAUSE | Причина серого дна | **DONE (диагностика)** | Материал дна был корректным (`body`/`body:floor`), но грань `bodyBottom` стороны B имела обратный обход вершин: нормаль `+Z` вместо `−Z`. В WebGL из-за этого отличалось освещение/ориентация относительно основной ноги |
+| CSB-FIX | Обход вершин | **DONE** | Дно обеих ног угла строится через `addOrientedFace` с нормалью `{0,0,-1}`; для стороны B также нормализованы наружные `bodySide`, внутренняя полоса, `bodyEdgeBand` и `bodyBack` (`+Y`/`−X`) |
+| CSB-TEST | Тест | **DONE** | В `axonometric.test.ts`: обе грани `bodyBottom` угла имеют `normal.z < -0.99`; у стороны B есть наружные `bodySide` с `normal.y > 0.99`, `bodyBack` с `normal.x < -0.99` |
+| CSB-VERIFY | Проверка | **DONE** | `tsc --noEmit` 0; `eslint .` чисто; полный serial `vitest` 185 файлов PASS / 3 skip, 1924 теста PASS / 4 skip; `npm run build` PASS; Docker-образ пересобран, health 200 |
+
+### SESSION 2026-12-12: техника, антресоль, угол — итог
+
+| Task | Status | Факт |
+|---|---|---|
+| APPLIANCE-BOX-GEOMETRY | **DONE** | Бокс техники разделён на цокольную и верхнюю части, верх вплотную к фасаду; тесты и полный прогон PASS |
+| UPPER-MEZZANINE-INHERIT | **DONE** | Новый верхний шкаф наследует действующую глубину антресоли; массовое включение синхронизировано |
+| CORNER-SIDE-B-WINDING | **DONE** | Дно и боковины стороны B угла получили согласованный обход вершин; серое дно исправлено |
+| VERIFY | **DONE** | `tsc`, `eslint`, полный `vitest` 1924 PASS / 4 skip, `next build`, Docker health 200 |

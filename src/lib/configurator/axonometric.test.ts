@@ -8,6 +8,8 @@ import {
   AX_EYE_HEIGHT_CM,
   AX_MAX_AZIMUTH,
   AX_MIN_AZIMUTH,
+  LEG_FRONT_INSET_CM,
+  SUPPORT_LEG_FACES,
   buildAxonometricScene,
   normalizeView,
   planOverlapArea,
@@ -151,12 +153,68 @@ describe("сцена: единая композиция двух сторон", 
     );
     expect(cornerPanels).toHaveLength(2);
     expect(cornerPanels.every((face) => face.points.length === 4)).toBe(true);
-    // Угол тоже получает тёмную подложку/полосы шва, а не светлый стык.
+    // Диагональный шов угла тёмный; стык с соседним модулем — полоса зазора.
     expect(
       scene.faces.filter(
         (face) => face.moduleId === "c1" && face.role === "reveal",
       ).length,
-    ).toBeGreaterThanOrEqual(2);
+    ).toBeGreaterThanOrEqual(1);
+  });
+
+  it("угловой фасад: верх на одном уровне с базовым (2-мм зазор)", () => {
+    const scene = buildAxonometricScene(
+      config([
+        corner(),
+        base("m1", 60),
+        makeKitchenModule("drawers", {
+          id: "d1",
+          width: 60,
+          height: 85,
+          depth: 55.8,
+          drawers: 2,
+        }),
+      ]),
+    );
+    const top = (face: { modelPoints: { z: number }[] }) =>
+      Math.max(...face.modelPoints.map((point) => point.z));
+    const cornerPanel = scene.faces.find(
+      (face) => face.moduleId === "c1" && face.role === "panel",
+    );
+    const basePanel = scene.faces.find(
+      (face) => face.moduleId === "m1" && face.role === "panel",
+    );
+    expect(cornerPanel).toBeDefined();
+    expect(basePanel).toBeDefined();
+    expect(top(cornerPanel!)).toBeCloseTo(top(basePanel!), 5);
+  });
+
+  it("угловой модуль: ручки на линии базовых, даже с блоком ящиков", () => {
+    const scene = buildAxonometricScene(
+      config([
+        corner(),
+        base("m1", 60),
+        makeKitchenModule("drawers", {
+          id: "d1",
+          width: 60,
+          height: 85,
+          depth: 55.8,
+          drawers: 2,
+        }),
+      ]),
+    );
+    const centerZ = (face: { modelPoints: { z: number }[] }) =>
+      face.modelPoints.reduce((sum, point) => sum + point.z, 0) /
+      face.modelPoints.length;
+    const handles = scene.faces.filter((face) => face.role === "handle");
+    const baseHandle = handles.find((face) => face.moduleId === "m1");
+    const cornerHandles = handles.filter((face) => face.moduleId === "c1");
+    expect(baseHandle).toBeDefined();
+    expect(cornerHandles.length).toBeGreaterThan(0);
+    for (const handle of cornerHandles) {
+      expect(Math.abs(centerZ(handle) - centerZ(baseHandle!))).toBeLessThan(
+        0.3,
+      );
+    }
   });
 
   it("корпуса закрыты: сзади есть задняя панель, снизу — дно", () => {
@@ -279,7 +337,7 @@ describe("сцена: единая композиция двух сторон", 
             .filter(
               (face) =>
                 face.moduleId === item.id &&
-                (face.role === "facade" || face.role === "reveal"),
+                (face.role === "facade" || face.role === "panel"),
             )
             .sort((a, b) => area(b) - area(a))[0]!;
           const point = {
@@ -481,6 +539,64 @@ describe("компоненты кухни в виде «Угол»", () => {
     expect(hoodBottom.filter((face) => face.role === "led").length).toBeGreaterThan(0);
   });
 
+  it("верх верхнего ряда совпадает с пеналом при одной верхней линии", () => {
+    const scene = buildAxonometricScene(
+      config([
+        base("b1", 60),
+        makeKitchenModule("wall", {
+          id: "w1",
+          width: 60,
+          height: 96.4,
+          depth: 35,
+        }),
+        makeKitchenModule("tall", {
+          id: "t1",
+          width: 60,
+          height: 250,
+          depth: 55.8,
+        }),
+      ]),
+    );
+    const topOf = (id: string) => {
+      const unit = scene.modules.find((item) => item.id === id)!;
+      return Math.max(...unit.modelBoxes.map((box) => box.z1));
+    };
+    expect(topOf("w1")).toBeCloseTo(topOf("t1"), 5);
+    expect(topOf("w1")).toBeCloseTo(250, 5);
+  });
+
+  it("мойка в углу: чаша и смеситель на длинной ноге", () => {
+    const withSink = buildAxonometricScene(
+      config([
+        corner({
+          cornerSide: 130,
+          cornerSink: true,
+          sinkWidth: 500,
+          sinkDepth: 400,
+        }),
+        base("m1", 40),
+      ]),
+    );
+    const sinkFaces = withSink.faces.filter(
+      (face) => face.moduleId === "c1" && face.role === "sinkInner",
+    );
+    expect(sinkFaces.length).toBeGreaterThanOrEqual(5);
+    expect(
+      withSink.faces.some(
+        (face) => face.moduleId === "c1" && face.role === "appliance",
+      ),
+    ).toBe(true);
+
+    const plain = buildAxonometricScene(
+      config([corner({ cornerSide: 130 }), base("m1", 40)]),
+    );
+    expect(
+      plain.faces.filter(
+        (face) => face.moduleId === "c1" && face.role === "sinkInner",
+      ),
+    ).toHaveLength(0);
+  });
+
   it("встроенный холодильник полностью скрыт за фасадом пенала", () => {
     const scene = buildAxonometricScene(
       config([
@@ -567,6 +683,85 @@ describe("ящики: фасады и ручки в 3D", () => {
     expect(new Set(tops).size).toBe(3);
   });
 
+  it("верхняя ручка блока ящиков на линии базового модуля", () => {
+    const scene = buildAxonometricScene(
+      config([
+        makeKitchenModule("base", {
+          id: "base",
+          width: 60,
+          height: 85,
+          depth: 55.8,
+        }),
+        makeKitchenModule("drawers", {
+          id: "drawers",
+          width: 60,
+          height: 85,
+          depth: 55.8,
+          drawers: 2,
+        }),
+      ]),
+    );
+    const centerZ = (face: { modelPoints: { z: number }[] }) =>
+      face.modelPoints.reduce((sum, point) => sum + point.z, 0) /
+      face.modelPoints.length;
+    const baseHandle = scene.faces.find(
+      (face) => face.moduleId === "base" && face.role === "handle",
+    );
+    const drawerHandles = scene.faces
+      .filter(
+        (face) => face.moduleId === "drawers" && face.role === "handle",
+      )
+      .sort((a, b) => centerZ(b) - centerZ(a));
+    expect(baseHandle).toBeDefined();
+    expect(drawerHandles).toHaveLength(2);
+    expect(
+      Math.abs(centerZ(drawerHandles[0]) - centerZ(baseHandle!)),
+    ).toBeLessThan(0.01);
+  });
+
+  it("линия ручек не зависит от числа ящиков: 2, 3 и 4 фронта", () => {
+    const centerZ = (face: { modelPoints: { z: number }[] }) =>
+      face.modelPoints.reduce((sum, point) => sum + point.z, 0) /
+      face.modelPoints.length;
+    const build = (count: number) => {
+      const scene = buildAxonometricScene(
+        config([
+          makeKitchenModule("base", {
+            id: "base",
+            width: 60,
+            height: 85,
+            depth: 55.8,
+          }),
+          makeKitchenModule("drawers", {
+            id: "drawers",
+            width: 60,
+            height: 85,
+            depth: 55.8,
+            drawers: count,
+          }),
+        ]),
+      );
+      const baseHandle = scene.faces.find(
+        (face) => face.moduleId === "base" && face.role === "handle",
+      );
+      const topDrawerHandle = scene.faces
+        .filter(
+          (face) => face.moduleId === "drawers" && face.role === "handle",
+        )
+        .sort((a, b) => centerZ(b) - centerZ(a))[0];
+      return {
+        base: centerZ(baseHandle!),
+        top: centerZ(topDrawerHandle),
+      };
+    };
+    const states = [2, 3, 4].map(build);
+    for (const state of states) {
+      expect(Math.abs(state.top - state.base)).toBeLessThan(0.01);
+    }
+    expect(states[0].top).toBeCloseTo(states[2].top, 5);
+    expect(states[1].top).toBeCloseTo(states[2].top, 5);
+  });
+
   it("плита без духовки с ящиками — стек, а не один высокий фронт", () => {
     const scene = buildAxonometricScene(
       config([
@@ -643,9 +838,183 @@ describe("ящики: фасады и ручки в 3D", () => {
     const handles = scene.faces.filter(
       (face) => face.moduleId === "pannal" && face.role === "handle",
     );
-    // Базовая створка + ящик под духовкой + верхний шкаф.
-    expect(panels.length).toBeGreaterThanOrEqual(3);
-    expect(handles.length).toBeGreaterThanOrEqual(3);
+    // Базовая створка + ящик под духовкой; верхний шкаф даёт только ручку.
+    expect(panels).toHaveLength(2);
+    expect(handles).toHaveLength(2);
+    /*
+     * Ручка базовой створки раньше попадала на фронт духовки: у неё центр
+     * на линии столешницы, а слот техники начинается оттуда же.
+     */
+    const applianceZ = scene.faces
+      .filter(
+        (face) =>
+          face.moduleId === "pannal" &&
+          face.role === "tech" &&
+          Math.max(...face.modelPoints.map((point) => point.z)) -
+            Math.min(...face.modelPoints.map((point) => point.z)) >
+            20,
+      )
+      .flatMap((face) => face.modelPoints.map((point) => point.z));
+    const z0 = Math.min(...applianceZ);
+    const z1 = Math.max(...applianceZ);
+    for (const handle of handles) {
+      const zs = handle.modelPoints.map((point) => point.z);
+      const inside = Math.max(...zs) > z0 + 0.05 && Math.min(...zs) < z1 - 0.05;
+      expect(inside).toBe(false);
+    }
+  });
+
+  it("техника пенала: панель по внешней ширине и зазоры между приборами", () => {
+    const cfg = config([
+      makeKitchenModule("base", {
+        id: "base",
+        width: 60,
+        height: 85,
+        depth: 55.8,
+      }),
+      makeKitchenModule("tall", {
+        id: "pannal",
+        width: 60,
+        height: 230,
+        depth: 55.8,
+        pannalOven: true,
+        pannalOvenPosition: "low",
+        pannalMicrowave: true,
+      }),
+    ]);
+    const scene = buildAxonometricScene(cfg);
+    const fronts = scene.faces
+      .filter(
+        (face) =>
+          face.moduleId === "pannal" &&
+          face.role === "tech" &&
+          face.normal.y > 0.9 &&
+          Math.max(...face.modelPoints.map((point) => point.x)) -
+            Math.min(...face.modelPoints.map((point) => point.x)) >
+            59 &&
+          Math.max(...face.modelPoints.map((point) => point.z)) -
+            Math.min(...face.modelPoints.map((point) => point.z)) >
+            20,
+      )
+      .sort(
+        (a, b) =>
+          Math.min(...a.modelPoints.map((point) => point.z)) -
+          Math.min(...b.modelPoints.map((point) => point.z)),
+      );
+    expect(fronts).toHaveLength(2);
+    for (const front of fronts) {
+      const xs = front.modelPoints.map((point) => point.x);
+      // Лицевая часть по внешней ширине, без выступа за фасад.
+      expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(60, 5);
+    }
+    // Боковины лицевой панели идут до торцов корпуса.
+    const panelXs = fronts.flatMap((face) =>
+      face.modelPoints.map((point) => point.x),
+    );
+    const panelMinX = Math.min(...panelXs);
+    const panelMaxX = Math.max(...panelXs);
+    const applianceSides = scene.faces.filter(
+      (face) =>
+        face.moduleId === "pannal" &&
+        face.role === "tech" &&
+        Math.abs(face.normal.x) > 0.9,
+    );
+    expect(applianceSides.length).toBeGreaterThan(0);
+    for (const side of applianceSides) {
+      for (const point of side.modelPoints) {
+        expect(point.x).toBeGreaterThanOrEqual(panelMinX - 0.01);
+        expect(point.x).toBeLessThanOrEqual(panelMaxX + 0.01);
+      }
+    }
+    expect(
+      applianceSides.some((face) =>
+        face.modelPoints.some(
+          (point) => Math.abs(point.x - panelMinX) < 0.01,
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      applianceSides.some((face) =>
+        face.modelPoints.some(
+          (point) => Math.abs(point.x - panelMaxX) < 0.01,
+        ),
+      ),
+    ).toBe(true);
+    const lowerTop = Math.max(...fronts[0].modelPoints.map((point) => point.z));
+    const upperBottom = Math.min(
+      ...fronts[1].modelPoints.map((point) => point.z),
+    );
+    // Между духовкой и СВЧ — 5 мм (по 2,5 мм на прибор).
+    expect(upperBottom - lowerTop).toBeCloseTo(0.5, 5);
+    // Нет полноразмерной базовой створки: только нижняя и верхняя панели.
+    const facadePanels = scene.faces.filter(
+      (face) => face.moduleId === "pannal" && face.role === "panel",
+    );
+    expect(facadePanels.length).toBeGreaterThanOrEqual(2);
+    for (const panel of facadePanels) {
+      const height =
+        Math.max(...panel.modelPoints.map((point) => point.z)) -
+        Math.min(...panel.modelPoints.map((point) => point.z));
+      expect(height).toBeLessThan(150);
+    }
+    /*
+     * Зазоры «фасад — прибор» — тёмные полосы на плоскости фасада:
+     * сверху между СВЧ и верхней дверцей, снизу между духовкой и нижним
+     * фасадом. Оба зазора по 2 мм, светлого шва нет.
+     */
+    const zRange = (face: { modelPoints: Array<{ z: number }> }) => {
+      const zs = face.modelPoints.map((point) => point.z);
+      return { z0: Math.min(...zs), z1: Math.max(...zs) };
+    };
+    const upperPanel = facadePanels.reduce((a, b) =>
+      zRange(a).z0 > zRange(b).z0 ? a : b,
+    );
+    const lowerPanel = facadePanels.reduce((a, b) =>
+      zRange(a).z1 < zRange(b).z1 ? a : b,
+    );
+    const reveals = scene.faces
+      .filter(
+        (face) =>
+          face.moduleId === "pannal" &&
+          face.role === "applianceGap" &&
+          face.frontOffsetCm !== undefined,
+      )
+      .sort((a, b) => zRange(a).z0 - zRange(b).z0);
+    expect(reveals).toHaveLength(2);
+    for (const strip of reveals) {
+      expect(zRange(strip).z1 - zRange(strip).z0).toBeCloseTo(0.2, 5);
+      expect(strip.frontOffsetCm).toBeCloseTo(
+        cfg.facadeThickness / 10 + 0.1,
+        5,
+      );
+      const range = zRange(strip);
+      const seamOverlap = scene.faces.some((face) => {
+        if (
+          face.moduleId !== "pannal" ||
+          face.role !== "seam" ||
+          face.normal.y <= 0.9
+        ) {
+          return false;
+        }
+        const seam = zRange(face);
+        return (
+          Math.min(seam.z1, range.z1) - Math.max(seam.z0, range.z0) > 0.01
+        );
+      });
+      expect(seamOverlap).toBe(false);
+    }
+    // Нижняя полоса — ровно между низом духовки и верхом нижнего фасада.
+    expect(zRange(reveals[0]).z0).toBeCloseTo(zRange(lowerPanel).z1, 5);
+    expect(zRange(reveals[0]).z1).toBeCloseTo(
+      Math.min(...fronts[0].modelPoints.map((point) => point.z)),
+      5,
+    );
+    // Верхняя — между верхом СВЧ и низом верхней дверцы.
+    expect(zRange(reveals[1]).z0).toBeCloseTo(
+      Math.max(...fronts[1].modelPoints.map((point) => point.z)),
+      5,
+    );
+    expect(zRange(reveals[1]).z1).toBeCloseTo(zRange(upperPanel).z0, 5);
   });
 
   it("нижние ящики пенала — отдельные фронты с ручками", () => {
@@ -679,6 +1048,56 @@ describe("ящики: фасады и ручки в 3D", () => {
     expect(handles.length).toBeGreaterThanOrEqual(4);
   });
 
+  it("нижний фасад пенала заканчивается на 2 мм выше дна корпуса", () => {
+    const cases: KitchenModule[] = [
+      makeKitchenModule("tall", {
+        id: "pannal",
+        width: 60,
+        height: 230,
+        depth: 55.8,
+        pannalMicrowave: true,
+      }),
+      makeKitchenModule("tall", {
+        id: "pannal",
+        width: 60,
+        height: 230,
+        depth: 55.8,
+        pannalOven: true,
+        pannalOvenPosition: "low",
+      }),
+      makeKitchenModule("tall", {
+        id: "pannal",
+        width: 60,
+        height: 230,
+        depth: 55.8,
+        pannalOven: true,
+        pannalLowerType: "drawers",
+        drawers: 3,
+      }),
+    ];
+    const base = makeKitchenModule("base", {
+      id: "base",
+      width: 60,
+      height: 85,
+      depth: 55.8,
+    });
+    for (const pannalModule of cases) {
+      const scene = buildAxonometricScene(config([base, pannalModule]));
+      const pannal = scene.modules.find((item) => item.id === "pannal")!;
+      const panels = scene.faces.filter(
+        (face) => face.moduleId === "pannal" && face.role === "panel",
+      );
+      expect(panels.length).toBeGreaterThan(0);
+      const bottom = Math.min(
+        ...panels.flatMap((face) => face.modelPoints.map((point) => point.z)),
+      );
+      expect(bottom).toBeCloseTo(
+        pannal.modelBoxes[0].z0 + FACADE_EDGE_GAP_CM,
+        5,
+      );
+    }
+  });
+
   it("плита без духовки с полками — дверной фронт, а не ящик", () => {
     const scene = buildAxonometricScene(
       config([
@@ -706,7 +1125,99 @@ describe("ящики: фасады и ручки в 3D", () => {
     expect(Math.max(...zs) - Math.min(...zs)).toBeGreaterThan(60);
   });
 
-  it("ящик под духовкой в пенале: ручка на 36% высоты, не на кромке", () => {
+  it("микроволновка в пенале: нижний фасад — горизонтальная ручка на линии базы", () => {
+    const scene = buildAxonometricScene(
+      config([
+        makeKitchenModule("base", {
+          id: "base",
+          width: 60,
+          height: 85,
+          depth: 55.8,
+        }),
+        makeKitchenModule("tall", {
+          id: "pannal",
+          width: 60,
+          height: 230,
+          depth: 55.8,
+          pannalMicrowave: true,
+        }),
+      ]),
+    );
+    const baseHandle = scene.faces.find(
+      (face) => face.moduleId === "base" && face.role === "handle",
+    );
+    expect(baseHandle).toBeDefined();
+    const pannalHandles = scene.faces.filter(
+      (face) => face.moduleId === "pannal" && face.role === "handle",
+    );
+    // Нижняя створка под СВЧ — самая низкая ручка пенала.
+    const lowerHandle = [...pannalHandles].sort(
+      (a, b) =>
+        Math.min(...a.modelPoints.map((point) => point.z)) -
+        Math.min(...b.modelPoints.map((point) => point.z)),
+    )[0];
+    expect(lowerHandle).toBeDefined();
+    const xs = lowerHandle.modelPoints.map((point) => point.x);
+    const zs = lowerHandle.modelPoints.map((point) => point.z);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(
+      Math.max(...zs) - Math.min(...zs),
+    );
+    const center = (points: { z: number }[]) =>
+      points.reduce((sum, point) => sum + point.z, 0) / points.length;
+    // Разница только в 2-мм верхнем зазоре базовой створки под столешницей.
+    expect(
+      Math.abs(
+        center(lowerHandle.modelPoints) - center(baseHandle!.modelPoints),
+      ),
+    ).toBeLessThan(0.3);
+  });
+
+  it("нижний фасад пенала с СВЧ: ручка слева, даже если пенал первый в ряду", () => {
+    const scene = buildAxonometricScene(
+      config([
+        makeKitchenModule("tall", {
+          id: "pannal",
+          width: 60,
+          height: 230,
+          depth: 55.8,
+          pannalMicrowave: true,
+        }),
+        makeKitchenModule("base", {
+          id: "base",
+          width: 60,
+          height: 85,
+          depth: 55.8,
+        }),
+      ]),
+    );
+    const lowest = <T extends { modelPoints: { z: number }[] }>(faces: T[]) =>
+      [...faces].sort(
+        (a, b) =>
+          Math.min(...a.modelPoints.map((point) => point.z)) -
+          Math.min(...b.modelPoints.map((point) => point.z)),
+      )[0];
+    const lowerPanel = lowest(
+      scene.faces.filter(
+        (face) => face.moduleId === "pannal" && face.role === "panel",
+      ),
+    );
+    const lowerHandle = lowest(
+      scene.faces.filter(
+        (face) => face.moduleId === "pannal" && face.role === "handle",
+      ),
+    );
+    expect(lowerPanel).toBeDefined();
+    expect(lowerHandle).toBeDefined();
+    const panelXs = lowerPanel.modelPoints.map((point) => point.x);
+    const handleXs = lowerHandle.modelPoints.map((point) => point.x);
+    const center = (values: number[]) =>
+      values.reduce((sum, value) => sum + value, 0) / values.length;
+    expect(center(handleXs)).toBeLessThan(
+      (Math.min(...panelXs) + Math.max(...panelXs)) / 2,
+    );
+  });
+
+  it("ящик под духовкой в пенале: ручка на линии базового модуля", () => {
     const scene = buildAxonometricScene(
       config([
         makeKitchenModule("base", {
@@ -747,7 +1258,38 @@ describe("ящики: фасады и ручки в 3D", () => {
       (Math.max(...handle!.modelPoints.map((p) => p.z)) +
         Math.min(...handle!.modelPoints.map((p) => p.z))) /
       2;
-    expect(panelTop - handleZ).toBeGreaterThan(5);
+    // Скоба 1,1 см: верх ручки на 7,6 см от кромки, центр — 8,15.
+    expect(panelTop - handleZ).toBeCloseTo(8.15, 1);
+  });
+
+  it("plain-пенал без техники: вертикальная ручка не меняется", () => {
+    const scene = buildAxonometricScene(
+      config([
+        makeKitchenModule("base", {
+          id: "base",
+          width: 60,
+          height: 85,
+          depth: 55.8,
+        }),
+        makeKitchenModule("tall", {
+          id: "pannal",
+          width: 60,
+          height: 230,
+          depth: 55.8,
+          shelves: 3,
+        }),
+      ]),
+    );
+    const handles = scene.faces.filter(
+      (face) => face.moduleId === "pannal" && face.role === "handle",
+    );
+    expect(handles).toHaveLength(1);
+    const handle = handles[0];
+    const xs = handle.modelPoints.map((point) => point.x);
+    const zs = handle.modelPoints.map((point) => point.z);
+    expect(Math.max(...zs) - Math.min(...zs)).toBeGreaterThan(
+      Math.max(...xs) - Math.min(...xs),
+    );
   });
 
   it("push-to-open ящика под духовкой отключает его ручку", () => {
@@ -869,6 +1411,113 @@ describe("соответствие видов: зазор ящик — пена�
       scene.faces.filter((face) => face.role === "reveal").length,
     ).toBeGreaterThan(0);
   });
+
+  it("тёмная полоса стоит только в стыке двух модулей", () => {
+    const cfg = config([
+      base("m1", 60, "main"),
+      base("m2", 60, "main"),
+    ]);
+    const scene = buildAxonometricScene(cfg);
+    const reveals = scene.faces.filter(
+      (face) => face.role === "reveal" && face.frontOffsetCm !== undefined,
+    );
+    expect(reveals).toHaveLength(1);
+    const xs = reveals[0].modelPoints.map((point) => point.x);
+    // Панели 0,2…59,9 и 60,1…119,8: тёмное только в зазоре 59,9…60,1.
+    expect(Math.min(...xs)).toBeCloseTo(59.9, 5);
+    expect(Math.max(...xs)).toBeCloseTo(60.1, 5);
+    const zs = reveals[0].modelPoints.map((point) => point.z);
+    expect(Math.min(...zs)).toBeCloseTo(10.2, 5);
+    expect(Math.max(...zs)).toBeCloseTo(94.8, 5);
+    expect(reveals[0].frontOffsetCm).toBeCloseTo(
+      cfg.facadeThickness / 10 + 0.1,
+      5,
+    );
+    const panels = scene.faces.filter((face) => face.role === "panel");
+    const left = panels.find((face) => face.moduleId === "m1")!;
+    const right = panels.find((face) => face.moduleId === "m2")!;
+    // Тёмные только внутренние торцы: справа у левой створки, слева у правой.
+    expect(left.gapEdges).toHaveLength(1);
+    expect(left.gapEdges![0].side).toBe(1);
+    expect(left.gapEdges![0].to - left.gapEdges![0].from).toBeCloseTo(84.6, 5);
+    expect(right.gapEdges).toHaveLength(1);
+    expect(right.gapEdges![0].side).toBe(3);
+    expect(right.gapEdges![0].to - right.gapEdges![0].from).toBeCloseTo(
+      84.6,
+      5,
+    );
+  });
+
+  it("у пенала полоса только на высоте соседнего нижнего модуля", () => {
+    const cfg = config([
+      base("b1", 60, "main"),
+      makeKitchenModule("tall", {
+        id: "t1",
+        width: 60,
+        height: 220,
+        depth: 55.8,
+      }),
+    ]);
+    const scene = buildAxonometricScene(cfg);
+    const reveals = scene.faces.filter(
+      (face) => face.role === "reveal" && face.frontOffsetCm !== undefined,
+    );
+    expect(reveals).toHaveLength(1);
+    const zs = reveals[0].modelPoints.map((point) => point.z);
+    // Сосед — только нижний ряд до 94,8; выше створка пенала открыта.
+    expect(Math.min(...zs)).toBeCloseTo(10.2, 5);
+    expect(Math.max(...zs)).toBeCloseTo(94.8, 5);
+    const tallPanel = scene.faces.find(
+      (face) => face.role === "panel" && face.moduleId === "t1",
+    )!;
+    // Тёмный торец пенала — ровно на высоте базы (84,6 см), не на все 209,6.
+    expect(tallPanel.gapEdges).toHaveLength(1);
+    expect(tallPanel.gapEdges![0].side).toBe(3);
+    expect(tallPanel.gapEdges![0].from).toBeCloseTo(0, 5);
+    expect(tallPanel.gapEdges![0].to).toBeCloseTo(84.6, 5);
+  });
+
+  it("на внешних кромках одиночного верхнего шкафа полос нет", () => {
+    const scene = buildAxonometricScene(
+      config([
+        makeKitchenModule("wall", {
+          id: "w1",
+          width: 60,
+          height: 72,
+          depth: 35,
+        }),
+      ]),
+    );
+    expect(
+      scene.faces.filter(
+        (face) => face.role === "reveal" && face.frontOffsetCm !== undefined,
+      ),
+    ).toHaveLength(0);
+    const panel = scene.faces.find((face) => face.role === "panel")!;
+    expect(panel.gapEdges ?? []).toHaveLength(0);
+  });
+
+  it("между фронтами ящиков есть тёмные полосы", () => {
+    const scene = buildAxonometricScene(
+      config([
+        makeKitchenModule("drawers", {
+          id: "d1",
+          width: 60,
+          height: 85,
+          depth: 55.8,
+          drawers: 3,
+        }),
+      ]),
+    );
+    const reveals = scene.faces.filter(
+      (face) => face.role === "reveal" && face.frontOffsetCm !== undefined,
+    );
+    expect(reveals).toHaveLength(2);
+    for (const face of reveals) {
+      const zs = face.modelPoints.map((point) => point.z);
+      expect(Math.max(...zs) - Math.min(...zs)).toBeCloseTo(0.2, 5);
+    }
+  });
 });
 
 describe("подсветка углового верхнего модуля", () => {
@@ -911,6 +1560,179 @@ describe("подсветка углового верхнего модуля", ()
         (face) => face.moduleId === "ws1" && face.role === "led",
       ),
     ).toBe(true);
+  });
+
+  const cornerModules = () => [
+    corner({ cornerSide: 130 }),
+    base("m1", 60, "main"),
+    base("s1", 50, "side"),
+    makeKitchenModule("wallCorner", {
+      id: "wc1",
+      width: 90,
+      height: 72,
+      depth: 35,
+      cornerSide: 110,
+    }),
+    makeKitchenModule("wall", { id: "w1", width: 60, height: 72, depth: 35 }),
+    makeKitchenModule("wall", {
+      id: "ws1",
+      width: 50,
+      height: 72,
+      depth: 35,
+      row: "side",
+    }),
+  ];
+
+  const cornerScene = (profile: "surface" | "recessed" | "corner") => {
+    const sceneConfig = config(cornerModules());
+    return buildAxonometricScene({
+      ...sceneConfig,
+      underCabinetLighting: true,
+      lighting: { ...sceneConfig.lighting, profile },
+    });
+  };
+
+  it("все три профиля ставятся под угловой модуль по своим правилам", () => {
+    const expected: Array<
+      ["surface" | "recessed" | "corner", number, number]
+    > = [
+      ["surface", 35 * 0.82, 1.6 / 2],
+      ["recessed", 35 * 0.82, 1.7 / 2],
+      ["corner", 35 * 0.03, 0],
+    ];
+    for (const [profile, mount, half] of expected) {
+      const scene = cornerScene(profile);
+      const runs = scene.ledRuns.filter((run) => run.moduleId === "wc1");
+      // Две видимые кромки углового модуля: основная стена и сторона B.
+      expect(runs).toHaveLength(2);
+      for (const run of runs) {
+        expect(run.mount).toBeCloseTo(mount, 2);
+      }
+      const [mainRun, sideRun] = runs;
+      expect(mainRun.axis).toBe("x");
+      expect(sideRun.axis).toBe("y");
+      if (profile === "corner") {
+        // Треугольники сходятся в самой точке угла.
+        expect(mainRun.start).toBeCloseTo(sideRun.mount, 5);
+        expect(sideRun.start).toBeCloseTo(mainRun.mount, 5);
+      } else {
+        // Стык «впритык» по внешним габаритам профиля, без наложения.
+        expect(mainRun.start).toBeCloseTo(sideRun.mount - half, 5);
+        expect(sideRun.start).toBeCloseTo(mainRun.mount + half, 5);
+        const overlap = (a0: number, a1: number, b0: number, b1: number) =>
+          Math.min(a1, b1) - Math.max(a0, b0);
+        // Полосы обеих ног пересекаются — в углу нет разрыва.
+        expect(
+          overlap(
+            mainRun.start,
+            mainRun.end,
+            sideRun.mount - half,
+            sideRun.mount + half,
+          ),
+        ).toBeGreaterThanOrEqual(-1e-6);
+        expect(
+          overlap(
+            sideRun.start,
+            sideRun.end,
+            mainRun.mount - half,
+            mainRun.mount + half,
+          ),
+        ).toBeGreaterThanOrEqual(-1e-6);
+      }
+      expect(
+        scene.faces.some(
+          (face) => face.moduleId === "wc1" && face.role === "led",
+        ),
+      ).toBe(true);
+      const offsets = scene.faces
+        .filter((face) => face.moduleId === "wc1" && face.role === "led")
+        .flatMap((face) =>
+          face.modelPoints.map((point) => Math.min(point.x, point.y)),
+        );
+      if (profile === "corner") {
+        // Угловой профиль — у стены: ближайшая к стене координата мала.
+        expect(Math.max(...offsets)).toBeLessThan(3);
+      } else {
+        // Накладной и врезной — в передней трети, а не спрятаны у стены.
+        expect(Math.min(...offsets)).toBeGreaterThan(25);
+      }
+    }
+  });
+
+  it("засветка фартука под угловым модулем идёт от угла", () => {
+    const scene = cornerScene("surface");
+    const washes = scene.faces.filter(
+      (face) => face.moduleId === "wc1" && face.role === "ledWash",
+    );
+    expect(washes).toHaveLength(2);
+    const main = washes.find((face) =>
+      face.modelPoints.every((point) => Math.abs(point.y - 0.5) < 1e-6),
+    )!;
+    const side = washes.find((face) =>
+      face.modelPoints.every((point) => Math.abs(point.x - 0.5) < 1e-6),
+    )!;
+    // Под угловым модулем плитка подсвечена от самого угла, без тёмной полосы.
+    expect(
+      Math.min(...main.modelPoints.map((point) => point.x)),
+    ).toBeCloseTo(0, 5);
+    expect(
+      Math.max(...main.modelPoints.map((point) => point.x)),
+    ).toBeCloseTo(90, 5);
+    expect(
+      Math.min(...side.modelPoints.map((point) => point.y)),
+    ).toBeCloseTo(0, 5);
+    expect(
+      Math.max(...side.modelPoints.map((point) => point.y)),
+    ).toBeCloseTo(130, 5);
+  });
+
+  it("пятно на столешнице доходит до угла без отдельного патча", () => {
+    const scene = cornerScene("surface");
+    const counters = scene.faces.filter(
+      (face) => face.moduleId === "wc1" && face.role === "ledCounter",
+    );
+    // Только два пятна — от прогонов; отдельного патча больше нет.
+    expect(counters).toHaveLength(2);
+    const main = counters.find((face) => face.washAxis === "x")!;
+    const side = counters.find((face) => face.washAxis === "y")!;
+    // Оба пятна начинаются в углу и перекрывают внутренний квадрат.
+    expect(Math.min(...main.modelPoints.map((point) => point.x))).toBeCloseTo(
+      0,
+      5,
+    );
+    expect(Math.min(...side.modelPoints.map((point) => point.y))).toBeCloseTo(
+      0,
+      5,
+    );
+    for (const face of [main, side]) {
+      expect(
+        face.modelPoints.some((point) => point.x === 0 && point.y === 0),
+      ).toBe(true);
+    }
+  });
+
+  it("врезной на угловом модуле остаётся врезным: плоско и без выступа", () => {
+    const scene = cornerScene("recessed");
+    const z0 = scene.ledRuns.find((run) => run.moduleId === "wc1")!.z;
+    const led = scene.faces.filter(
+      (face) => face.moduleId === "wc1" && face.role === "led",
+    );
+    expect(led.length).toBeGreaterThan(0);
+    for (const face of led) {
+      // Диффузор смотрит строго вниз, как у врезного профиля.
+      expect(Math.abs(face.normal.z)).toBeCloseTo(1, 5);
+    }
+    const minZ = Math.min(
+      ...led.flatMap((face) => face.modelPoints.map((point) => point.z)),
+    );
+    expect(minZ).toBeGreaterThan(z0 - 0.1);
+    // Никаких 45° граней, как у углового исполнения.
+    expect(
+      led.some(
+        (face) =>
+          Math.abs(face.normal.y) > 0.3 && Math.abs(face.normal.z) > 0.3,
+      ),
+    ).toBe(false);
   });
 });
 
@@ -1022,6 +1844,33 @@ describe("кромка и плоскости верхнего углового �
     expect(areas[0]).toBeCloseTo(55.8 * (90 - 55.8), 1);
     expect(areas[1]).toBeCloseTo(90 * 55.8, 1);
   });
+
+  it("грань дна стороны B угла смотрит вниз, как основная нога", () => {
+    const scene = buildAxonometricScene(
+      config(modules()),
+      null,
+      false,
+      undefined,
+      { fullGeometry: true },
+    );
+    const bottom = scene.faces.filter(
+      (face) => face.moduleId === "c1" && face.role === "bodyBottom",
+    );
+    expect(bottom).toHaveLength(2);
+    for (const face of bottom) {
+      expect(face.normal.z).toBeLessThan(-0.99);
+    }
+    const sides = scene.faces.filter(
+      (face) => face.moduleId === "c1" && face.role === "bodySide",
+    );
+    expect(sides.some((face) => face.normal.y > 0.99)).toBe(true);
+    expect(sides.some((face) => face.normal.x > 0.99)).toBe(true);
+    const backs = scene.faces.filter(
+      (face) => face.moduleId === "c1" && face.role === "bodyBack",
+    );
+    expect(backs.some((face) => face.normal.x < -0.99)).toBe(true);
+    expect(backs.some((face) => face.normal.y < -0.99)).toBe(true);
+  });
 });
 
 describe("световое пятно подсветки", () => {
@@ -1094,7 +1943,7 @@ describe("световое пятно подсветки", () => {
 });
 
 describe("соответствие видов: верхний ряд", () => {
-  it("верхний модуль на стороне B прижат к верхнему углу, а не к нижнему", () => {
+  it("верхний модуль на стороне B прижат к общему углу плана", () => {
     const scene = buildAxonometricScene(
       config([
         makeKitchenModule("corner", {
@@ -1124,7 +1973,48 @@ describe("соответствие видов: верхний ряд", () => {
     const minY = Math.min(
       ...sideFaces.flatMap((face) => face.modelPoints.map((point) => point.y)),
     );
-    expect(minY).toBeCloseTo(110, 5);
+    expect(minY).toBeCloseTo(130, 5);
+  });
+
+  it("на стыке верхнего шкафа и пенала есть тёмный шов", () => {
+    const scene = buildAxonometricScene(
+      config([
+        makeKitchenModule("base", {
+          id: "b",
+          width: 60,
+          height: 85,
+          depth: 55.8,
+          shelves: 0,
+        }),
+        makeKitchenModule("tall", {
+          id: "t",
+          width: 60,
+          height: 220,
+          depth: 55.8,
+          shelves: 0,
+        }),
+        makeKitchenModule("wall", {
+          id: "w",
+          width: 60,
+          height: 72,
+          depth: 35,
+          shelves: 0,
+        }),
+      ]),
+    );
+    const seams = scene.faces.filter(
+      (face) => face.moduleId === "w" && face.role === "seam",
+    );
+    const seam = seams.find((face) =>
+      face.modelPoints.every((point) => point.y > 35),
+    );
+    expect(seam).toBeTruthy();
+    const xs = seam!.modelPoints.map((point) => point.x);
+    const ys = seam!.modelPoints.map((point) => point.y);
+    expect(Math.min(...xs)).toBeCloseTo(59.9, 5);
+    expect(Math.max(...xs)).toBeCloseTo(60.1, 5);
+    // Шов на плоскости верхнего шкафа, а не на фасаде более глубокого пенала.
+    expect(Math.min(...ys)).toBeLessThan(55);
   });
 
   it("верхний модуль на B обходит пенал на B", () => {
@@ -1160,7 +2050,12 @@ describe("соответствие видов: верхний ряд", () => {
         }),
       ]),
     );
-    const sideFaces = scene.faces.filter((face) => face.moduleId === "ws");
+    const sideFaces = scene.faces.filter(
+      (face) =>
+        face.moduleId === "ws" &&
+        face.role !== "reveal" &&
+        face.role !== "seam",
+    );
     const minY = Math.min(
       ...sideFaces.flatMap((face) => face.modelPoints.map((point) => point.y)),
     );
@@ -1266,9 +2161,22 @@ describe("опоры в 3D и выключенный цоколь", () => {
     const legs = plan.modules
       .filter((entry) => !entry.excluded)
       .reduce((sum, entry) => sum + entry.legs, 0);
-    // Каждая опора — закрытый параллелепипед из 6 граней.
+    // Каждая опора — круглая: ствол, обечайка площадки и верхний торец.
     expect(scene.faces.filter((face) => face.role === "support")).toHaveLength(
-      legs * 6,
+      legs * SUPPORT_LEG_FACES,
+    );
+  });
+
+  it("опоры круглые: у каждой больше шести граней", () => {
+    const configWithNoPlinth = noPlinth();
+    const scene = buildAxonometricScene(configWithNoPlinth);
+    const plan = computeSupports(configWithNoPlinth);
+    const legs = plan.modules
+      .filter((entry) => !entry.excluded)
+      .reduce((sum, entry) => sum + entry.legs, 0);
+    expect(SUPPORT_LEG_FACES).toBeGreaterThan(6);
+    expect(scene.faces.filter((face) => face.role === "support")).toHaveLength(
+      legs * SUPPORT_LEG_FACES,
     );
   });
 
@@ -1280,12 +2188,104 @@ describe("опоры в 3D и выключенный цоколь", () => {
       .filter((entry) => !entry.excluded)
       .reduce((sum, entry) => sum + entry.legs, 0);
     const support = scene.faces.filter((face) => face.role === "support");
-    expect(support).toHaveLength(legs * 6);
+    expect(support).toHaveLength(legs * SUPPORT_LEG_FACES);
     // Цоколь остаётся одной передней планкой на ногу.
     expect(scene.faces.filter((face) => face.role === "plinth")).toHaveLength(2);
     expect(
       Math.max(...support.flatMap((face) => face.modelPoints.map((point) => point.z))),
     ).toBeCloseTo(10, 5);
+  });
+
+  it("угловой модуль: подложка body, шов 2 мм и линия маски", () => {
+    const scene = buildAxonometricScene(noPlinth());
+    const faces = scene.faces.filter((face) => face.moduleId === "c1");
+    const span = (face: (typeof faces)[number]) => {
+      const xs = face.modelPoints!.map((point) => point.x);
+      const ys = face.modelPoints!.map((point) => point.y);
+      return {
+        x: Math.max(...xs) - Math.min(...xs),
+        y: Math.max(...ys) - Math.min(...ys),
+      };
+    };
+    /* Подложка в цвете корпуса, как у обычных модулей. */
+    expect(
+      faces.filter((face) => {
+        if (face.role !== "body") return false;
+        const value = span(face);
+        return Math.max(value.x, value.y) > 15;
+      }).length,
+    ).toBeGreaterThanOrEqual(1);
+    /* Одна диагональная полоса шва 2 мм (0.141 см по каждой оси). */
+    const seamHalf = 0.2 / Math.SQRT2;
+    const strips = faces.filter((face) => {
+      if (face.role !== "reveal" || face.frontOffsetCm === undefined) return false;
+      const value = span(face);
+      return (
+        Math.abs(value.x - seamHalf) < 1e-6 &&
+        Math.abs(value.y - seamHalf) < 1e-6
+      );
+    });
+    expect(strips).toHaveLength(1);
+    /* Маска идёт ровно по центру этой полосы, без сдвига. */
+    const strip = strips[0];
+    const centerX =
+      (Math.max(...strip.modelPoints!.map((point) => point.x)) +
+        Math.min(...strip.modelPoints!.map((point) => point.x))) /
+      2;
+    const centerY =
+      (Math.max(...strip.modelPoints!.map((point) => point.y)) +
+        Math.min(...strip.modelPoints!.map((point) => point.y))) /
+      2;
+    expect(strip.gapLine).toBeDefined();
+    expect(strip.gapLine!.a.x).toBeCloseTo(centerX, 6);
+    expect(strip.gapLine!.a.y).toBeCloseTo(centerY, 6);
+    expect(strip.gapLine!.b.z).toBeGreaterThan(strip.gapLine!.a.z);
+    /* Второй (экранной) линии на углу нет — только одна полоса шва. */
+    const extra = faces.filter((face) => {
+      if (face.role !== "reveal" || face.frontOffsetCm === undefined) return false;
+      const value = span(face);
+      return value.x < 1e-6 && value.y < 1e-6;
+    });
+    expect(extra).toHaveLength(0);
+  });
+
+  it("передние опоры не пересекают цоколь", () => {
+    const configWithPlinth = kitchenWithCorner();
+    const scene = buildAxonometricScene(configWithPlinth);
+    const byId = new Map(
+      configWithPlinth.modules.map((item) => [item.id, item]),
+    );
+    let checked = 0;
+    for (const face of scene.faces.filter((item) => item.role === "support")) {
+      const moduleConfig = face.moduleId ? byId.get(face.moduleId) : undefined;
+      if (!moduleConfig) continue;
+      checked += 1;
+      const inset = Math.min(
+        LEG_FRONT_INSET_CM,
+        Math.max(1, moduleConfig.depth / 4),
+      );
+      /* Задняя плоскость цоколя: доска начинается на 0.2 см позади ножки. */
+      const plinthBack = moduleConfig.depth - inset + 0.2;
+      const xs = (face.modelPoints ?? []).map((point) => point.x);
+      const ys = (face.modelPoints ?? []).map((point) => point.y);
+      /*
+       * У углового модуля вторая нога идёт вдоль B: её опоры проверяем
+       * по x, а не по y. Основная нога — по y.
+       */
+      const isCornerSide =
+        moduleConfig.type === "corner" &&
+        Math.max(...ys) > moduleConfig.depth + 0.5;
+      const coords =
+        moduleConfig.type === "corner"
+          ? isCornerSide
+            ? xs
+            : ys
+          : moduleConfig.row === "side"
+            ? xs
+            : ys;
+      expect(Math.max(...coords)).toBeLessThanOrEqual(plinthBack);
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 });
 
@@ -1430,29 +2430,119 @@ describe("распределение света по профилю", () => {
     });
   };
 
-  it("пятно на столешнице: ширина и положение от профиля", () => {
-    const ys = (profile: "surface" | "recessed" | "corner") => {
+  it("пятно на столешнице идёт от стены до кромки, пик — под профилем", () => {
+    const counter = (profile: "surface" | "recessed" | "corner") => {
       const faces = sceneFor(profile).faces.filter(
         (face) => face.role === "ledCounter",
       );
       expect(faces.length).toBeGreaterThan(0);
-      return faces.flatMap((face) => face.modelPoints.map((point) => point.y));
+      return {
+        points: faces.flatMap((face) =>
+          face.modelPoints.map((point) => point.y),
+        ),
+        peaks: faces.map((face) => face.washPeak ?? 0),
+      };
     };
-    const surface = ys("surface");
-    const recessed = ys("recessed");
-    const corner = ys("corner");
+    const surface = counter("surface");
+    const recessed = counter("recessed");
+    const corner = counter("corner");
 
-    // Накладной/врезной начинаются на середине глубины (35 / 2 = 17.5).
-    expect(Math.min(...surface)).toBeCloseTo(17.5, 5);
-    expect(Math.min(...recessed)).toBeCloseTo(17.5, 5);
-    // Угловой — у стены.
-    expect(Math.min(...corner)).toBeLessThan(2);
-    // Врезной даёт более узкое пятно, чем накладной.
-    const width = (values: number[]) =>
-      Math.max(...values) - Math.min(...values);
-    expect(width(recessed)).toBeLessThan(width(surface));
-    // Угловое пятно прижато к стене и не доходит до края столешницы.
-    expect(width(corner)).toBeLessThan(width(surface));
+    // Полное покрытие: от стены (0) до передней кромки, без тёмной полосы.
+    expect(Math.min(...surface.points)).toBeCloseTo(0, 5);
+    expect(Math.min(...recessed.points)).toBeCloseTo(0, 5);
+    expect(Math.min(...corner.points)).toBeCloseTo(0, 5);
+    // Пик — под профилем: накладной/врезной ~0.48, угловой у стены.
+    expect(surface.peaks[0]).toBeCloseTo(28.7 / 60, 2);
+    expect(recessed.peaks[0]).toBeCloseTo(28.7 / 60, 2);
+    expect(corner.peaks[0]).toBeLessThan(0.05);
+  });
+
+  it("засветка вырезается вокруг мойки", () => {
+    const cfg = config([
+      makeKitchenModule("sink", { id: "sk", width: 60 }),
+      makeKitchenModule("wall", {
+        id: "w1",
+        width: 60,
+        height: 72,
+        depth: 35,
+      }),
+    ]);
+    const scene = buildAxonometricScene({
+      ...cfg,
+      underCabinetLighting: true,
+    });
+    const wash = scene.faces.find(
+      (face) => face.role === "ledCounter" && face.washAxis === "x",
+    )!;
+    expect(wash).toBeTruthy();
+    expect(wash.hole).toBeTruthy();
+    const xs = wash.modelPoints.map((point) => point.x);
+    const ys = wash.modelPoints.map((point) => point.y);
+    const hole = wash.hole!;
+    // Вырез не выходит за пятно и не вырожден.
+    expect(hole.x0).toBeGreaterThanOrEqual(Math.min(...xs) - 1e-6);
+    expect(hole.x1).toBeLessThanOrEqual(Math.max(...xs) + 1e-6);
+    expect(hole.y0).toBeGreaterThanOrEqual(Math.min(...ys) - 1e-6);
+    expect(hole.y1).toBeLessThanOrEqual(Math.max(...ys) + 1e-6);
+    expect(hole.x1 - hole.x0).toBeGreaterThan(1);
+    expect(hole.y1 - hole.y0).toBeGreaterThan(1);
+  });
+
+  it("3D-прогоны: ось, глубина монтажа и положение у стены", () => {
+    const surface = sceneFor("surface");
+    expect(surface.ledRuns).toHaveLength(1);
+    expect(surface.ledRuns[0].axis).toBe("x");
+    expect(surface.ledRuns[0].mount).toBeCloseTo(35 * 0.82, 5);
+    expect(surface.ledRuns[0].start).toBeCloseTo(0, 5);
+    expect(surface.ledRuns[0].end).toBeCloseTo(60, 5);
+
+    const corner = sceneFor("corner");
+    expect(corner.ledRuns).toHaveLength(1);
+    expect(corner.ledRuns[0].mount).toBeLessThan(2);
+  });
+
+  it("накладной: объёмный корпус и светящаяся фаска 45°", () => {
+    const scene = sceneFor("surface");
+    const led = scene.faces.filter(
+      (face) => face.role === "led" && face.moduleId === "w1",
+    );
+    const profile = scene.faces.filter(
+      (face) => face.role === "ledProfile" && face.moduleId === "w1",
+    );
+    expect(led.length).toBeGreaterThan(0);
+    expect(profile.length).toBeGreaterThan(0);
+    expect(
+      led.some((face) => face.normal.y > 0.3 && face.normal.z < -0.3),
+    ).toBe(true);
+  });
+
+  it("врезной: ничего не выступает ниже дна шкафа", () => {
+    const scene = sceneFor("recessed");
+    const z0 = scene.ledRuns[0].z;
+    const parts = scene.faces.filter(
+      (face) =>
+        face.moduleId === "w1" &&
+        (face.role === "led" || face.role === "ledProfile"),
+    );
+    expect(parts.length).toBeGreaterThan(0);
+    const minZ = Math.min(
+      ...parts.flatMap((face) => face.modelPoints.map((point) => point.z)),
+    );
+    expect(minZ).toBeGreaterThan(z0 - 0.1);
+  });
+
+  it("угловой: диффузор направлен под 45°", () => {
+    const scene = sceneFor("corner");
+    const led = scene.faces.filter(
+      (face) => face.role === "led" && face.moduleId === "w1",
+    );
+    expect(led.length).toBeGreaterThan(0);
+    expect(
+      led.some(
+        (face) =>
+          Math.abs(face.normal.y) > 0.6 && Math.abs(face.normal.z) > 0.6,
+      ),
+    ).toBe(true);
   });
 
   it("техника в пенале стоит перед фасадом", () => {
@@ -1512,7 +2602,7 @@ describe("распределение света по профилю", () => {
     const reveals = scene.faces.filter(
       (face) => face.moduleId === "wc1" && face.role === "reveal",
     );
-    expect(reveals.length).toBeGreaterThan(2);
+    expect(reveals.length).toBeGreaterThanOrEqual(2);
     const zs = reveals.flatMap((face) =>
       face.modelPoints.map((point) => point.z),
     );
