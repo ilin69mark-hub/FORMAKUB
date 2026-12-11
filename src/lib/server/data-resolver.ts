@@ -285,6 +285,8 @@ function baseCatalogRefs(config: FurnitureConfig): CatalogRef[] {
     refs.push(
       { catalog: "countertop", id: config.countertop },
       { catalog: "supportSystem", id: config.supports.systemId },
+      // Пеналы и техника считаются по усиленной системе — нужна и её позиция.
+      { catalog: "supportSystem", id: "heavy" },
     );
     if (config.plinth) {
       refs.push(

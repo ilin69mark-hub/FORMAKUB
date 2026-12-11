@@ -5,6 +5,7 @@ import {
   defaultKitchen,
   defaultWardrobe,
   makeKitchenModule,
+  normalizeKitchen,
 } from "./defaults";
 import {
   calculateKitchenPrice,
@@ -30,8 +31,40 @@ describe("kitchen pricing", () => {
     expect(price.total).toBe(price.subtotal - price.discount);
   });
 
-  it("increases the total when the facade material becomes more expensive", () => {
-    const base = {
+  it("bottle module is rack-only: shelves/drawers are normalized away and not priced", () => {
+    const base = defaultKitchen();
+    const withBottle = {
+      ...base,
+      modules: [
+        ...base.modules,
+        makeKitchenModule("bottle", {
+          id: "m-bottle",
+          width: 20,
+          height: 85,
+          shelves: 5,
+          drawers: 2,
+        }),
+      ],
+    };
+    const normalized = normalizeKitchen(withBottle);
+    const bottle = normalized.modules.find((module) => module.type === "bottle");
+    expect(bottle?.shelves).toBe(0);
+    expect(bottle?.drawers).toBe(0);
+
+    const clean = {
+      ...withBottle,
+      modules: withBottle.modules.map((module) =>
+        module.type === "bottle"
+          ? { ...module, shelves: 0, drawers: 0 }
+          : module,
+      ),
+    };
+    expect(calculateKitchenPrice(normalized).total).toBe(
+      calculateKitchenPrice(normalizeKitchen(clean)).total,
+    );
+  });
+
+  it("increases the total when the facade material becomes more expensive", () => {    const base = {
       ...defaultKitchen(),
       facadeMaterial: "ldsp" as const,
       facadeFinish: "milk",
@@ -78,7 +111,7 @@ describe("kitchen pricing", () => {
       ),
     };
     const price = calculateKitchenPrice(withBoth);
-    expect(price.optionsCost).toBe(49821);
+    expect(price.optionsCost).toBe(50241);
     expect(
       price.lines.find((line) => line.label === "Столешница, цоколь и опции")
         ?.detail,
@@ -87,7 +120,7 @@ describe("kitchen pricing", () => {
 
   it("обычные полки без sinkStorage не меняются", () => {
     const price = calculateKitchenPrice(defaultKitchen());
-    expect(price.optionsCost).toBe(49821);
+    expect(price.optionsCost).toBe(50241);
     expect(
       price.lines.find((line) => line.label === "Столешница, цоколь и опции")
         ?.detail,
@@ -104,7 +137,7 @@ describe("kitchen pricing", () => {
       ),
     };
     const price = calculateKitchenPrice(legacy);
-    expect(price.optionsCost).toBe(52021);
+    expect(price.optionsCost).toBe(52441);
     expect(
       price.lines.find((line) => line.label === "Столешница, цоколь и опции")
         ?.detail,
@@ -258,5 +291,34 @@ describe("pricing helpers", () => {
     expect(item.type).toBe("wall");
     expect(item.width).toBeGreaterThan(0);
     expect(item.depth).toBeLessThan(60);
+  });
+});
+
+describe("legacy public pricing: антресоль", () => {
+  it("включает антресоль в предварительную стоимость", () => {
+    const lower = makeKitchenModule("base", { id: "mz-b", width: 60, height: 85 });
+    const plain = normalizeKitchen({
+      ...defaultKitchen(),
+      modules: [
+        lower,
+        makeKitchenModule("wall", { id: "mz-w", width: 60, height: 72, depth: 35 }),
+      ],
+    });
+    const withMezz = normalizeKitchen({
+      ...defaultKitchen(),
+      modules: [
+        lower,
+        makeKitchenModule("wall", {
+          id: "mz-w",
+          width: 60,
+          height: 72,
+          depth: 35,
+          mezzanine: { depth: 50, shelves: 1 },
+        }),
+      ],
+    });
+    expect(calculateKitchenPrice(withMezz).total).toBeGreaterThan(
+      calculateKitchenPrice(plain).total,
+    );
   });
 });

@@ -28,6 +28,7 @@ describe("CA-T-602: Keycloak client roles", () => {
     expect(result.identity?.role).toBe("calc-admin");
     expect(result.identity?.permissions).toEqual([
       "catalog.write",
+      "notification.write",
       "price.write",
       "recalc.run",
     ]);

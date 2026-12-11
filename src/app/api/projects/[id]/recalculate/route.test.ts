@@ -10,7 +10,9 @@ import { applyBootstrap } from "@/lib/admin/bootstrap";
 import { seedDisplayMetadata } from "@/lib/admin/display-metadata";
 import { defaultKitchen } from "@/lib/configurator/defaults";
 import { BUILD_CALC_VERSION } from "@/lib/configurator/versions";
+import type { PricingVersion } from "@/lib/admin/schema";
 import { getProject, saveProject } from "@/lib/server/projects";
+import { readCollection, updateCollection } from "@/lib/server/store";
 
 let dir = "";
 
@@ -30,6 +32,37 @@ function request(
 
 function context(id: string) {
   return { params: Promise.resolve({ id }) };
+}
+
+/** Project Lifecycle: пересчёт при неизменном breakdown — no-op, поэтому
+ *  для создания price_event публикуется версия с другими ценами. */
+async function addPriceVersion(id: string, seq: number): Promise<void> {
+  const versions = await readCollection<PricingVersion>("pricing-versions.json");
+  const base = versions.find((version) => version.status === "published");
+  if (!base) throw new Error("нет опубликованной версии прайса");
+  await updateCollection<PricingVersion, void>("pricing-versions.json", (items) => ({
+    items: [
+      ...items.map((version) =>
+        version.status === "published"
+          ? { ...version, status: "superseded" as const }
+          : version,
+      ),
+      {
+        ...base,
+        id,
+        label: id,
+        status: "published" as const,
+        snapshot: base.snapshot.map((item) => ({
+          ...item,
+          amount: item.amount + 1000,
+        })),
+        publishedSeq: seq,
+        publishedAt: "2026-11-17T00:00:00.000Z",
+        publishedBy: "test",
+      },
+    ],
+    result: undefined,
+  }));
 }
 
 beforeAll(async () => {
@@ -83,8 +116,9 @@ describe("CA-T-306E: POST /api/projects/[id]/recalculate", () => {
     expect(saved.ok).toBe(true);
     if (!saved.ok) return;
 
+    await addPriceVersion("price-2026.11.2", 2);
     const body = {
-      targetPriceVersionId: saved.project.priceVersion,
+      targetPriceVersionId: "price-2026.11.2",
       expectedProjectCalcVersion: saved.project.calcVersion,
       requiredExecutedCalcVersion: BUILD_CALC_VERSION,
       expectedSourcePriceVersion: saved.project.priceVersion,
@@ -129,8 +163,9 @@ describe("CA-T-306E: POST /api/projects/[id]/recalculate", () => {
     expect(saved.ok).toBe(true);
     if (!saved.ok) return;
 
+    await addPriceVersion("price-2026.11.3", 3);
     const body = {
-      targetPriceVersionId: saved.project.priceVersion,
+      targetPriceVersionId: "price-2026.11.3",
       expectedProjectCalcVersion: saved.project.calcVersion,
       requiredExecutedCalcVersion: BUILD_CALC_VERSION,
       expectedSourcePriceVersion: saved.project.priceVersion,

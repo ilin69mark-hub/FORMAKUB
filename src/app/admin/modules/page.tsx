@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { ADMIN_SECTIONS } from "@/components/admin/navigation";
 import { PresetSection } from "@/components/admin/reference/PresetSection";
+import { MODULE_RECIPES } from "@/content/module-recipes";
 import {
   KITCHEN_MODULE_GROUPS,
   MODULE_COMPOSITION,
@@ -33,7 +34,7 @@ export default async function AdminModulesPage({ searchParams }: PageProps) {
   return (
     <>
       <div className="mb-6 max-w-3xl">
-        <p className="eyebrow">{ADMIN_SECTIONS.find((s) => s.id === "modules")?.index} / Calculation Admin</p>
+        <p className="eyebrow">Модули и правила</p>
         <h1 className="font-display mt-3 text-3xl leading-tight text-ink sm:text-4xl">
           {ADMIN_SECTIONS.find((s) => s.id === "modules")?.title}
         </h1>
@@ -42,6 +43,10 @@ export default async function AdminModulesPage({ searchParams }: PageProps) {
           Шкаф — конфигурация из 1–2 секций; фиктивные ModulePreset для него не
           создаются.
         </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Link className="chip" href="/admin/rules">Правила комплектации</Link>
+          <Link className="chip" href="/admin/production">Состав и ставки</Link>
+        </div>
       </div>
 
       <div className="mb-3 flex flex-wrap gap-2">
@@ -59,7 +64,7 @@ export default async function AdminModulesPage({ searchParams }: PageProps) {
               Управляемый состав (CompositionVersion)
             </h2>
             <p className="mt-1 max-w-3xl text-[0.7rem] leading-relaxed text-ink/50">
-              Draft редактируется, published неизменяем. Состав не содержит
+              Черновик редактируется, опубликованная версия неизменяема. Состав не содержит
               формул и сумм: нормы — ManagedRule/код, тарифы — PriceItem,
               суммы — PricingVersion.snapshot.
             </p>
@@ -86,9 +91,9 @@ export default async function AdminModulesPage({ searchParams }: PageProps) {
         {!composition.published && !composition.draft ? (
           <p className="mt-3 rounded-xl border border-amber-700/20 bg-amber-500/10 px-4 py-2 text-[0.72rem] text-amber-950">
             Управляемый состав ещё не создан. Кнопка импорта переносит
-            подтверждённые строки `MODULE_COMPOSITION` в draft (source=preliminary,
+            подтверждённые строки `MODULE_COMPOSITION` в черновик (source=preliminary,
             без публикации). Пока версии нет, карточки модулей показывают
-            статический read-model как справку.
+            статическую read-model как справку.
           </p>
         ) : null}
         {composition.published ? (
@@ -138,6 +143,31 @@ export default async function AdminModulesPage({ searchParams }: PageProps) {
                   );
                 })}
               </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="card-surface mt-4 px-5 py-5">
+        <h2 className="text-[0.7rem] font-bold uppercase tracking-[0.14em] text-ink/52">
+          Состав модулей на русском
+        </h2>
+        <p className="mt-1 text-[0.72rem] text-ink/50">
+          Из чего состоит каждый модуль и что влияет на цену. Технический редактор состава остаётся ниже.
+        </p>
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          {MODULE_RECIPES.map((recipe) => (
+            <div key={recipe.type} className="rounded-xl border border-ink/10 px-3 py-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="text-[0.8rem] font-semibold">{recipe.title}</p>
+                <code className="text-[0.6rem] text-ink/35">{recipe.type}</code>
+              </div>
+              <ul className="mt-1.5 space-y-0.5 text-[0.7rem] text-ink/65">
+                {recipe.parts.map((part) => (
+                  <li key={part}>{part}</li>
+                ))}
+              </ul>
+              <p className="mt-1.5 text-[0.66rem] text-ink/45">{recipe.note}</p>
             </div>
           ))}
         </div>

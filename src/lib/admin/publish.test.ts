@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { ActorContext } from "./parameters";
-import { publishPricingVersion } from "./publish";
+import { publishPricingVersion, createDraftPricingVersion } from "./publish";
 import { pricingVersionSchema } from "./schema";
 import { validateDraftVersion } from "./pricing";
 
@@ -108,6 +108,30 @@ function auditEvents(): Array<{ action: string; entityType: string; entityId: st
 }
 
 describe("публикация draft (§8.4)", () => {
+  it("P-ARCHIVE-1: draft из published исключает архивные и unused ставки", async () => {
+    writeJson(priceItemsPath(), [
+      priceItem(),
+      priceItem({ id: "kitchen.archived", status: "archived", usage: "unused" }),
+      priceItem({ id: "kitchen.unused", usage: "unused" }),
+    ]);
+    writeJson(versionsPath(), [
+      priceVersion({
+        snapshot: [
+          { priceItemId: "kitchen.shelf", amount: 1100 },
+          { priceItemId: "kitchen.archived", amount: 500 },
+          { priceItemId: "kitchen.unused", amount: 700 },
+        ],
+      }),
+    ]);
+
+    const result = await createDraftPricingVersion("price-2026.10.9", ACTOR);
+
+    expect(result.version.snapshot.map((entry) => entry.priceItemId)).toEqual([
+      "kitchen.shelf",
+    ]);
+    expect(result.version.status).toBe("draft");
+  });
+
   it("успешная публикация валидного draft: статус, publishedSeq=1, publishedAt/By, аудит pricing.publish", async () => {
     seedDraft();
 

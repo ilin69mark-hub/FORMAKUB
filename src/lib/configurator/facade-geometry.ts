@@ -1,4 +1,8 @@
 import type { KitchenModuleType } from "./types";
+import {
+  BUILT_IN_OVEN,
+  HOB_OVEN_VENT_GAP_MM,
+} from "./appliances";
 
 /**
  * CA-T-517 — единый источник геометрии фасадов для цены и 2D.
@@ -25,6 +29,19 @@ export const FACADE_DOOR_GAP_CM = 0.2;
 export const FACADE_OVEN_DOOR_GAP_CM = 0.1;
 /** Зазор между вертикально stacked фронтами ящиков: 2 мм (по 1 мм на фасад). */
 export const FACADE_DRAWER_GAP_CM = 0.2;
+
+/**
+ * Модуль «Варочная + духовой шкаф» (`hobOven`).
+ *
+ * Духовка стоит под варочной панелью в верхней части корпуса: её
+ * стеклянная панель 595 мм — фасад техники, а не мебели, и в площадь
+ * фасадов не входит. Мебельная створка остаётся только под нишей.
+ *
+ * `HOB_OVEN_FRONT_HEIGHT_CM` — высота стеклянной панели духовки (595 мм),
+ * `HOB_OVEN_VENT_GAP_CM` — вентиляционный зазор над ней (30 мм).
+ */
+export const HOB_OVEN_FRONT_HEIGHT_CM = BUILT_IN_OVEN.heightMm / 10;
+export const HOB_OVEN_VENT_GAP_CM = HOB_OVEN_VENT_GAP_MM.default / 10;
 
 /** Зазор между дверями шкафа (5,5 мм) — из `WardrobeScene.tsx`. */
 export const WARDROBE_DOOR_GAP_CM = 0.55;
@@ -180,22 +197,44 @@ export interface KitchenFacadeInput {
   rowEnd: boolean;
   /** Высота цоколя: у tall/oven высота включает цоколь. */
   plinthHeightCm: number;
+  /** Свой зазор с левого торца (угловая нога: стойка + шов). */
+  startGapCm?: number;
 }
 
 /** Фасадное поле модуля кухни по фактическому месту в ряду. */
 export function kitchenFacadeField(input: KitchenFacadeInput): FacadeGeometry {
   const tall = input.type === "tall" || input.type === "oven";
   const bodyHeightCm = safe(input.heightCm - (tall ? input.plinthHeightCm : 0));
-  return facadeField({
+  /*
+   * Варочная + духовой шкаф: духовка занимает верх корпуса под варочной
+   * панелью. Её стеклянный фронт (595 мм) вместе с вентиляционным зазором
+   * перекрывает верхнюю часть корпуса, поэтому высота мебельного поля
+   * уменьшается, а панель смещается вниз — под зону духовки.
+   */
+  const applianceOffsetCm =
+    input.type === "hobOven"
+      ? HOB_OVEN_FRONT_HEIGHT_CM + HOB_OVEN_VENT_GAP_CM
+      : 0;
+  const field = facadeField({
     widthCm: input.widthCm,
-    heightCm: bodyHeightCm,
-    leftGapCm: input.rowStart ? FACADE_EDGE_GAP_CM : FACADE_NEIGHBOR_GAP_CM,
+    heightCm: safe(bodyHeightCm - applianceOffsetCm),
+    leftGapCm:
+      input.startGapCm ??
+      (input.rowStart ? FACADE_EDGE_GAP_CM : FACADE_NEIGHBOR_GAP_CM),
     rightGapCm: input.rowEnd ? FACADE_EDGE_GAP_CM : FACADE_NEIGHBOR_GAP_CM,
     topGapCm: FACADE_EDGE_GAP_CM,
     bottomGapCm: FACADE_EDGE_GAP_CM,
     doorGapCm:
       input.type === "oven" ? FACADE_OVEN_DOOR_GAP_CM : FACADE_DOOR_GAP_CM,
   });
+  if (applianceOffsetCm === 0) return field;
+  return {
+    ...field,
+    panels: field.panels.map((panel) => ({
+      ...panel,
+      yCm: Number((panel.yCm + applianceOffsetCm).toFixed(3)),
+    })),
+  };
 }
 
 export interface WardrobeFacadeInput {

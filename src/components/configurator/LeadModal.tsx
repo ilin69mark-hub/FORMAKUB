@@ -10,11 +10,14 @@ export function LeadModal({
   config,
   onClose,
   projectId = null,
+  revisionId = null,
 }: {
   open: boolean;
   config: FurnitureConfig;
   onClose: () => void;
   projectId?: string | null;
+  /** Project Lifecycle: зафиксированная ревизия конфигурации (physical). */
+  revisionId?: string | null;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -75,6 +78,7 @@ export function LeadModal({
         </div>
         <LeadForm
           projectId={projectId}
+          revisionId={revisionId}
           initialConfig={config}
           source={`configurator-${config.kind}`}
           submitLabel="Отправить заявку"

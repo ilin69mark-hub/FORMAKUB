@@ -16,6 +16,8 @@ interface SceneProps {
   config: WardrobeConfig;
   selectedId?: string | null;
   onSelect?: (id: string) => void;
+  /** Клик по свободной области схемы снимает выделение. */
+  onClearSelection?: () => void;
   showInterior?: boolean;
   showDimensions?: boolean;
   compact?: boolean;
@@ -47,6 +49,7 @@ export function WardrobeScene({
   config,
   selectedId,
   onSelect,
+  onClearSelection,
   showInterior = false,
   showDimensions = true,
   compact = false,
@@ -99,9 +102,17 @@ export function WardrobeScene({
     };
   })();
 
+  const handleBackgroundClick = (event: React.MouseEvent<SVGSVGElement>) => {
+    if (!onClearSelection) return;
+    const target = event.target as Element;
+    if (target.closest("[data-module-id]")) return;
+    onClearSelection();
+  };
+
   const interactiveProps = (section: WardrobeSection) => ({
     role: onSelect ? ("button" as const) : undefined,
     tabIndex: onSelect ? 0 : undefined,
+    "data-module-id": section.id,
     "aria-label": `Секция шириной ${layout.find((entry) => entry.section.id === section.id)?.widthCm ?? 0} см, полок: ${section.shelves.length}, ящиков: ${section.drawers}`,
     onClick: onSelect ? () => onSelect(section.id) : undefined,
     onKeyDown: onSelect
@@ -258,6 +269,7 @@ export function WardrobeScene({
       className={className}
       role="img"
       aria-label={`2D-схема шкафа, ширина ${Math.round(width)} сантиметров, высота ${Math.round(height)} сантиметров, секций: ${config.sections.length}`}
+      onClick={handleBackgroundClick}
     >
       <defs>
         <linearGradient id={`${uid}-facade`} x1="0" y1="0" x2="1" y2="1">
@@ -413,18 +425,6 @@ export function WardrobeScene({
               height={1.1}
               fill="rgba(255,255,255,0.24)"
             />
-            {config.facadeStyle === "shaker" && (
-              <rect
-                x={MARGIN + panel.xMm / 10 + 4}
-                y={TOP + panel.yMm / 10 + 4}
-                width={Math.max(0, panel.widthMm / 10 - 8)}
-                height={Math.max(0, panel.heightMm / 10 - 8)}
-                fill="none"
-                stroke={shade(facadeColor, -18)}
-                strokeWidth={0.45}
-                opacity={0.8}
-              />
-            )}
           </g>
         ))}
 

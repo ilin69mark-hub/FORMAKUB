@@ -1,3 +1,6 @@
+import type { StoragePurposeId } from "./storage-zones";
+import type { FloorConfig } from "./floor";
+
 export type FurnitureType = "kitchen" | "wardrobe";
 
 export type KitchenModuleType =
@@ -8,7 +11,38 @@ export type KitchenModuleType =
   | "wall"
   | "tall"
   | "oven"
-  | "bottle";
+  | "bottle"
+  | "hobOven"
+  /** Г-образный угловой модуль нижнего ряда (вид сверху). */
+  | "corner"
+  /** Г-образный угловой модуль верхнего ряда (вид сверху). */
+  | "wallCorner"
+  /** Встраиваемая посудомоечная машина: мебельный фасад, своих опор. */
+  | "dishwasher"
+  /** Встраиваемая стиральная машина: мебельный фасад, своих опор. */
+  | "washingMachine"
+  /** Холодильник нижнего ряда: мебельный фасад, своих опор. */
+  | "underFridge"
+  /** Модуль под мусорную корзину с выкатным механизмом. */
+  | "waste";
+
+/**
+ * Сторона (нога) Г-образной кухни, к которой относится модуль.
+ * `main` — вдоль основной стены (по умолчанию), `side` — вдоль
+ * перпендикулярной. Задаётся только при наличии углового модуля.
+ */
+export type KitchenModuleRow = "main" | "side";
+
+/** Ориентация кухни в плане (вид сверху), градусы. */
+export type KitchenOrientation = 0 | 90 | 180 | 270;
+
+/**
+ * Сторона ответвления угловой кухни:
+ *  - `right` — если встать в угол и смотреть вдоль основной стены,
+ *    ответвление уходит вправо (текущее поведение);
+ *  - `left` — зеркально, влево.
+ */
+export type KitchenHandedness = "right" | "left";
 
 export type FacadeStyle = "flat" | "shaker" | "handleless";
 export type HandleType = "bar" | "knob" | "profile" | "none";
@@ -28,15 +62,10 @@ export type FacadeMaterialId =
   | "solid";
 
 /** Материал цоколя. */
-export type PlinthMaterialId =
-  | "ldsp"
-  | "mdf"
-  | "plastic"
-  | "aluminum"
-  | "stainless";
+export type PlinthMaterialId = "ldsp" | "mdf" | "plastic";
 
-/** Крепление цоколя к опорам. */
-export type PlinthMountId = "clips" | "hidden";
+/** Крепление цоколя к опорам (оставлены только клипсы). */
+export type PlinthMountId = "clips";
 
 /** Система опор (ножек) нижнего ряда. */
 export type SupportSystemId = "standard" | "heavy";
@@ -70,15 +99,15 @@ export interface KitchenSupportSettings {
 }
 
 export type CountertopId =
-  | "ldsp_hpl"
   | "compact_hpl"
   | "acrylic"
   | "quartz"
-  | "porcelain"
-  | "solid_wood";
+  | "porcelain";
 
 /** Наполнение одной свободной секции модуля под мойку. */
 export interface KitchenSinkStorage {
+  /** Уровни хранения (просветы) снизу вверх; полок = уровней − 1. */
+  storageZones?: StoragePurposeId[];
   shelves: number;
   drawers: number;
   /**
@@ -91,6 +120,20 @@ export interface KitchenSinkStorage {
 /** Положение мойки внутри модуля: слева, по центру или справа. */
 export type KitchenSinkPosition = "left" | "center" | "right";
 
+/**
+ * Антресоль над верхним модулем. Ширина и высота не хранятся: ширина равна
+ * ширине родительского модуля, высота — остатку до потолка. Настраиваются
+ * глубина (у угла — по каждой ноге) и число внутренних полок.
+ */
+export interface KitchenMezzanine {
+  /** Глубина корпуса, см. Не задана — глубина верхнего ряда. */
+  depth?: number;
+  /** Глубина второй ноги углового модуля, см. Не задана — `depth`. */
+  sideDepth?: number;
+  /** Внутренние полки; по умолчанию 1. */
+  shelves?: number;
+}
+
 /** Монтажный вырез столешницы по данным производителя. Все размеры в миллиметрах. */
 export interface KitchenSinkCutout {
   width: number;
@@ -100,6 +143,29 @@ export interface KitchenSinkCutout {
 export interface KitchenModule {
   id: string;
   type: KitchenModuleType;
+  /**
+   * Сторона Г-образной кухни (вид сверху). Не задано — `main`.
+   * Допустимо только при наличии углового модуля в конфигурации.
+   */
+  row?: KitchenModuleRow;
+  /**
+   * Угловой Г-модуль: габарит вдоль перпендикулярной стены, см.
+   * Габарит вдоль основной стены — `width`. Толщина «рук» берётся из
+   * глубины соответствующей стороны кухни (см. `cornerPlanGeometry`).
+   * Не задано — берётся `width` (квадратный угол).
+   */
+  cornerSide?: number;
+  /**
+   * @deprecated Сторона ответвления больше не используется: в фиксированной
+   * комнате зеркальная геометрия физически некорректна. Поле сохранено
+   * только для чтения старых проектов и игнорируется.
+   */
+  handedness?: KitchenHandedness;
+  /**
+   * Пенал под встроенный холодильник: 6 опор вместо 4 — под вес прибора
+   * (таблица расстановки опор).
+   */
+  fridge?: boolean;
   width: number;
   height: number;
   depth: number;
@@ -111,6 +177,17 @@ export interface KitchenModule {
    */
   sinkFacades?: 2 | 3;
   /**
+   * Модуль «Варочная + духовка»: наполнение нижней части под духовкой.
+   * `drawer` — выдвижной ящик (направляющие + доводчик), `blank` — глухой
+   * неподвижный фасад. Не задано — выдвижной ящик.
+   */
+  hobOvenFill?: "drawer" | "blank";
+  /**
+   * «Плита + духовка»: встроенный духовой шкаф. `false` — только плита,
+   * в корпусе можно выбрать ящики. Не задано — духовка есть.
+   */
+  hobOvenOven?: boolean;
+  /**
    * Модуль под мойку (2 фасада): дополнительная внутренняя перегородка.
    * При трёх фасадах перегородки конструктивно обязательны и этим флагом не дублируются.
    */
@@ -120,6 +197,13 @@ export interface KitchenModule {
    * Индекс 0 — первая свободная секция слева направо.
    */
   sinkStorage?: KitchenSinkStorage[];
+  /**
+   * Угловой модуль: мойка врезана в свободную часть более длинной ноги.
+   * Нога вычисляется автоматически; отдельный модуль мойки при этом
+   * недоступен. Габариты и положение — общие поля `sinkWidth`/`sinkDepth`/
+   * `sinkPosition`.
+   */
+  cornerSink?: boolean;
   /**
    * Модуль под мойку: габариты мойки в миллиметрах.
    * В интерфейсе отображаются в сантиметрах (шаг 1 см).
@@ -146,12 +230,96 @@ export interface KitchenModule {
    * монтажная схема требует мебельных опор, флаг не устанавливается.
    */
   ownSupports?: boolean;
+  /**
+   * Пенал с техникой: встроенный духовой шкаф в отдельной нише.
+   * При выборе любого прибора ширина пенала фиксируется на 60 см.
+   */
+  pannalOven?: boolean;
+  /** Пенал с техникой: встроенная СВЧ (380 или 450 мм). */
+  pannalMicrowave?: boolean;
+  /** Размер СВЧ по фронту, мм. Не задан — 450. */
+  pannalMicrowaveSizeMm?: 380 | 450;
+  /**
+   * Положение духовки: `low` — в нижней зоне, как в «Плита + духовка»
+   * (под ней один ящик); `high` — над нижней секцией (текущее положение).
+   * Не задано — `high`.
+   */
+  pannalOvenPosition?: "low" | "high";
+  /** Пенал, духовка внизу: под ней выдвижной ящик или глухой фасад. */
+  pannalLowerFill?: "drawer" | "blank";
+  /**
+   * Пенал без нижней духовки: нижняя секция — полки или ящики.
+   * Не задано — полки (как обычная секция).
+   */
+  pannalLowerType?: "shelves" | "drawers";
+  /** Уровни хранения нижней секции пенала (если выбраны полки). */
+  pannalLowerZones?: StoragePurposeId[];
+  /** Полок в нижней секции пенала без уровней (ручной слайдер). */
+  pannalLowerShelves?: number;
+  /**
+   * Порядок приборов снизу вверх. Не задан — духовка, затем СВЧ.
+   * Переставляется пользователем в пределах свободных слотов.
+   */
+  pannalOrder?: Array<"oven" | "microwave">;
+  /** Уровни хранения (просветы) снизу вверх; полок = уровней − 1. */
+  storageZones?: StoragePurposeId[];
+  /**
+   * Верхний шкаф: наполнение — обычные полки, сушилка для посуды или
+   * хранение посуды. Не задано — полки.
+   */
+  upperFill?: "shelves" | "dishRack" | "dishes";
+  /**
+   * Верхний шкаф со встроенной вытяжкой: ширина 60 см, корпус короче на
+   * 50 мм, низ занимает видимая часть вытяжки. Полки/сушка недоступны.
+   */
+  builtInHood?: boolean;
+  /**
+   * Push-to-open для этого модуля: ручка не рисуется и не тарифицируется,
+   * вместо неё на каждый открывающийся фронт — push-to-open. Не задано —
+   * используется глобальный флаг конфигурации (совместимость).
+   */
+  pushToOpen?: boolean;
+  /**
+   * Антресоль над верхним модулем (`wall` / `wallCorner`). Поле есть —
+   * антресоль включена. Ширина и высота выводятся из родителя и потолка.
+   */
+  mezzanine?: KitchenMezzanine;
+  /** Мусорный модуль: число выкатных корзин. Не задано — 1. */
+  wasteBins?: 1 | 2;
+  /**
+   * Отдельный push-to-open для ящика под духовкой (пенал low или
+   * «Плита + духовка»). Не задано — наследует push-to-open модуля.
+   */
+  ovenDrawerPushToOpen?: boolean;
+}
+
+/** Уровни кухни для индивидуальных декоров корпуса и фасадов. */
+export type KitchenMaterialLevel = "floor" | "upper" | "mezzanine" | "tall";
+
+export interface KitchenLevelFinish {
+  /** Декор корпуса ЛДСП; не задан — общий `bodyFinish`. */
+  bodyFinish?: string;
+  /** Декор фасада; не задан — общий `facadeFinish`. */
+  facadeFinish?: string;
 }
 
 export interface KitchenConfig {
   version: 1;
   kind: "kitchen";
   modules: KitchenModule[];
+  /**
+   * Индивидуальные декоры по уровням (низ/верх/пеналы). Материал и
+   * толщина фасада общие; пустое поле уровня наследует глобальный декор.
+   */
+  levelFinishes?: Partial<Record<KitchenMaterialLevel, KitchenLevelFinish>>;
+  /**
+   * Ориентация кухни в плане (вид сверху): 0/90/180/270.
+   * Влияет только на 2D-схему «План»; на фронтальную проекцию и расчёт
+   * не влияет. Не задано — 0.
+   */
+  orientation?: KitchenOrientation;
+  /** Пол: только оформление 3D, в расчёт не входит. */
+  floor?: FloorConfig;
   bodyMaterial: BodyMaterialId;
   bodyFinish: string;
   facadeMaterial: FacadeMaterialId;
@@ -159,7 +327,14 @@ export interface KitchenConfig {
   facadeStyle: FacadeStyle;
   /** Фактическая толщина выбранного фасада, мм (CA-T-513). */
   facadeThickness: number;
+  /**
+   * Высота потолка, см. Нужна для антресолей: высота = потолок − верх ряда.
+   * Не задана — используется значение по умолчанию (см. `mezzanine.ts`).
+   */
+  ceilingHeightCm?: number;
   countertop: CountertopId;
+  /** Декор столешницы (финиш материала); старые проекты — первый финиш. */
+  countertopFinish?: string;
   /** Толщина столешницы в миллиметрах. */
   countertopThickness: number;
   handle: HandleType;
@@ -316,6 +491,16 @@ export interface PriceLine {
   detail?: string;
 }
 
+export interface PriceWorkLine {
+  id: string;
+  label: string;
+  group: string;
+  quantity: number;
+  unit: string;
+  rate: number;
+  amount: number;
+}
+
 export interface PriceBreakdown {
   currency: "RUB";
   baseCost: number;
@@ -331,15 +516,64 @@ export interface PriceBreakdown {
   lines: PriceLine[];
   promo: PromoResult | null;
   disclaimer: string;
+  /** v2: материалы без работ. */
+  materialsCost?: number;
+  /** v2: работы. */
+  worksCost?: number;
+  /** v2: маржа в рублях (только на материалы). */
+  marginAmount?: number;
+  /** v2: ставка маржи, %. */
+  marginPercent?: number;
+  /** v2: детализация работ. */
+  workLines?: PriceWorkLine[];
 }
 
 export interface LeadCustomer {
   name: string;
+  lastName?: string;
+  firstName?: string;
+  middleName?: string;
+  phone?: string;
   contact: string;
   email?: string;
   preferredContact: "phone" | "telegram" | "whatsapp" | "email";
   comment?: string;
   consent: true;
+}
+
+export const LEAD_CONTACT_LABELS: Record<
+  LeadCustomer["preferredContact"],
+  string
+> = {
+  phone: "Телефон",
+  telegram: "Telegram",
+  whatsapp: "WhatsApp",
+  email: "Эл. почта",
+};
+
+export const LEAD_SOURCE_LABELS: Record<string, string> = {
+  "configurator-kitchen": "Конфигуратор кухни",
+  "configurator-wardrobe": "Конфигуратор шкафа",
+  shop: "Магазин",
+  "home-final": "Главная — нижний блок",
+  instagram: "Instagram",
+  telegram: "Telegram",
+  whatsapp: "WhatsApp",
+  vk: "ВКонтакте",
+  avito: "Авито",
+  yandex: "Яндекс",
+  google: "Google",
+  referral: "Сарафанное радио / рекомендация",
+  designer: "Дизайнер / архитектор",
+  showroom: "Шоурум",
+  phone: "Входящий звонок",
+  repeat: "Повторный клиент",
+  other: "Другое",
+};
+
+export function leadSourceLabel(source: string | undefined): string {
+  if (!source?.trim()) return "не указан";
+  return LEAD_SOURCE_LABELS[source] ?? `Другое (${source})`;
 }
 
 export type FurnitureInterest =
@@ -353,16 +587,52 @@ export interface LeadPayload {
   config?: FurnitureConfig;
   customer: LeadCustomer;
   source?: string;
+  /** Источник введён вручную (аналитика отделяет от автотегов сайта). */
+  sourceManual?: boolean;
   interest?: FurnitureInterest;
   /** CA-GL-25: сохранённый проект, к которому относится заявка. */
   projectId?: string;
+  /**
+   * Project Lifecycle (ADR §10.5): ревизия конфигурации, к которой привязана
+   * заявка. Optional для обратной совместимости; `null` — legacy-проект без
+   * физических ревизий.
+   */
+  revisionId?: string | null;
 }
 
 export interface StoredLead extends LeadPayload {
   id: string;
   createdAt: string;
-  status: "new";
+  status: LeadStatus;
   price: PriceBreakdown | null;
+  assignedTo?: string;
+  notes?: readonly LeadNote[];
+  nextActionAt?: string | null;
+  lostReason?: string;
+  dealAmount?: number;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export type LeadStatus =
+  | "new"
+  | "contacted"
+  | "measurement"
+  | "estimate"
+  | "negotiation"
+  | "contract"
+  | "production"
+  | "installation"
+  | "completed"
+  | "lost"
+  | "spam";
+
+export interface LeadNote {
+  id: string;
+  authorId: string;
+  authorName?: string;
+  text: string;
+  createdAt: string;
 }
 
 /**
@@ -487,6 +757,23 @@ export interface ProjectPriceHistory {
   projectId: string;
   operationId: string;
   reason: "create" | "manual_recalc";
+  /**
+   * Project Lifecycle (ADR Rev.3, модель D): тип записи истории.
+   * Optional/additive — записи до внедрения классифицируются по `reason`.
+   */
+  kind?: "config_revision" | "price_event" | "unknown";
+  /** Только для `config_revision`: монотонный номер, ≥ 1, уникален в проекте. */
+  revisionNumber?: number;
+  /** Только для `config_revision`: неизменяемый снимок конфигурации. */
+  config?: FurnitureConfig;
+  /** Только для `config_revision`: sha256 канонического нормализованного config. */
+  configFingerprint?: string;
+  /**
+   * OQ-12: стабильные идентификаторы строк `breakdown.lines` (в том же порядке).
+   * Позволяют отличать разные наборы строк с одинаковыми суммами. Optional:
+   * у исторических событий отсутствует → сравнение по суммам.
+   */
+  lineIds?: string[];
   fromPriceVersionId: string | null;
   toPriceVersionId: string;
   schemaVersion: number;
@@ -537,7 +824,34 @@ export interface StoredProject {
   pins?: ProjectPins;
   /** История расчётов (CA-T-306E); у старых записей отсутствует → []. */
   priceHistory?: ProjectPriceHistory[];
+  /**
+   * @deprecated Единственный источник статуса — связанная заявка
+   * (`StoredLead.status`). Поле остаётся только для чтения старых записей
+   * и в интерфейсе не используется; новые статусы сюда не пишутся.
+   */
+  status?: ProjectStatus;
+  /** Снимок клиента на момент оформления. */
+  customer?: { name: string; contact: string };
+  /** Фактическая экономика после договора. */
+  economics?: {
+    costPrice?: number;
+    salePrice?: number;
+    comment?: string;
+  };
+  /** Договор. */
+  contract?: { number?: string; date?: string };
+  leadId?: string;
   price: PriceBreakdown;
   createdAt: string;
   updatedAt: string;
 }
+
+export type ProjectStatus =
+  | "draft"
+  | "measurement"
+  | "estimate"
+  | "contract"
+  | "production"
+  | "installation"
+  | "completed"
+  | "cancelled";

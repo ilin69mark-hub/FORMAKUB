@@ -102,7 +102,7 @@ export function PriceDraftEditor({
         </h2>
         <p className="mt-2 max-w-3xl text-[0.78rem] leading-relaxed text-ink/62">
           {published
-            ? "Черновик создаётся копией опубликованной версии. Правки amount применяются только к draft."
+            ? "Черновик создаётся копией опубликованной версии. Правки сумм применяются только к черновику."
             : "Опубликованная версия не найдена — создать черновик невозможно без источника."}
         </p>
         {error ? (
@@ -133,7 +133,7 @@ export function PriceDraftEditor({
           Редактирование draft · {draft.id}
         </h2>
         <p className="mt-1 text-[0.7rem] text-ink/45">
-          Суммы применяются к draft-снимку (published/superseded неизменяемы).
+          Суммы применяются к черновому снимку (опубликованные и замещённые неизменяемы).
           Сохранение — через PATCH price-items с expectedAmount.
         </p>
       </div>
@@ -156,7 +156,7 @@ export function PriceDraftEditor({
             </tr>
           </thead>
           <tbody>
-            {draft.snapshot.map((entry) => {
+            {draft.snapshot.filter((entry) => itemById.has(entry.priceItemId)).map((entry) => {
               const item = itemById.get(entry.priceItemId);
               const value =
                 drafts[entry.priceItemId] ?? String(entry.amount);
@@ -164,10 +164,10 @@ export function PriceDraftEditor({
               return (
                 <tr key={entry.priceItemId} className="border-t border-ink/7 align-top">
                   <td className="px-5 py-2.5">
-                    <code className="break-all">{entry.priceItemId}</code>
-                    <p className="text-[0.62rem] text-ink/42">
-                      {item?.label ?? "—"} · {item ? PRICE_UNIT_LABELS[item.unit] : "—"}
-                    </p>
+                    <p className="text-[0.78rem] font-semibold">{item?.label ?? entry.priceItemId}</p>
+                    <code className="break-all text-[0.6rem] text-ink/42">
+                      {entry.priceItemId} · {item ? PRICE_UNIT_LABELS[item.unit] : "—"}
+                    </code>
                   </td>
                   <td className="px-4 py-2.5 tabular-nums text-ink/62">
                     {entry.amount}

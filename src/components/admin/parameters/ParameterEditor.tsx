@@ -133,7 +133,7 @@ export function ParameterEditor({
               {isPending ? "Сохранение…" : "Сохранить"}
             </button>
             <span className="text-[0.68rem] text-ink/45">
-              expectedVersion: {parameter.version} · optimistic locking
+              expectedVersion: {parameter.version} · оптимистичная блокировка
             </span>
           </div>
           {editability.willRequireRelease ? (

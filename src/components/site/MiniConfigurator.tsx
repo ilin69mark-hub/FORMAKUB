@@ -23,7 +23,7 @@ import { KitchenScene } from "@/components/configurator/KitchenScene";
 import { RangeMarks } from "@/components/configurator/ui";
 import { PriceSummary } from "@/components/configurator/PriceSummary";
 
-const finishes = FACADE_MATERIALS.find((material) => material.id === "mdf")?.finishes ?? [];
+const finishes = FACADE_MATERIALS.find((material) => material.id === "mdf_pvc")?.finishes ?? [];
 
 export function MiniConfigurator() {
   const router = useRouter();
@@ -37,7 +37,7 @@ export function MiniConfigurator() {
     null;
   const selectedModuleId = selected?.id ?? null;
   const preset = selected ? KITCHEN_MODULES[selected.type] : null;
-  const { price } = useCalculationInputs(config);
+  const { price, error: priceError } = useCalculationInputs(config);
   const totalWidth = Math.round(kitchenTotalWidth(config));
   const wallCount = config.modules.filter((module) => module.type === "wall").length;
 
@@ -250,7 +250,7 @@ export function MiniConfigurator() {
                             onClick={() =>
                               setConfig((current) => ({
                                 ...current,
-                                facadeMaterial: "mdf",
+                                facadeMaterial: "mdf_pvc",
                                 facadeFinish: finish.id,
                               }))
                             }
@@ -265,7 +265,7 @@ export function MiniConfigurator() {
                     </div>
 
                     <div className="sm:col-span-2">
-                      <PriceSummary price={price} compact />
+                      <PriceSummary price={price} compact error={priceError} />
                     </div>
                   </div>
 

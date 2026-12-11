@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, unlinkSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, unlinkSync } from "node:fs";
 import path from "node:path";
 
 import { DatabaseSync, backup } from "node:sqlite";
@@ -141,6 +141,34 @@ export async function backupDatabase(
   } finally {
     db.close();
   }
+}
+
+/**
+ * Снимок пользовательских документов (uploads) рядом с бэкапами БД.
+ * Хранятся последние 7 копий; при отсутствии каталога возвращает null.
+ */
+export function backupUploads(
+  destinationDir: string = path.join(dataDir(), "backups"),
+  retention = 7,
+): string | null {
+  const source = path.join(dataDir(), "uploads");
+  if (!existsSync(source)) return null;
+  mkdirSync(destinationDir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const target = path.join(destinationDir, `uploads-${stamp}`);
+  cpSync(source, target, { recursive: true });
+  const copies = readdirSync(destinationDir)
+    .filter((name) => name.startsWith("uploads-"))
+    .map((name) => ({ name, mtime: statSync(path.join(destinationDir, name)).mtimeMs }))
+    .sort((a, b) => b.mtime - a.mtime);
+  for (const copy of copies.slice(retention)) {
+    try {
+      rmSync(path.join(destinationDir, copy.name), { recursive: true, force: true });
+    } catch {
+      // следующий цикл подхватит
+    }
+  }
+  return target;
 }
 
 /**

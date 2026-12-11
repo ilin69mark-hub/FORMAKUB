@@ -20,6 +20,7 @@ import {
   sinkRowContext,
   sinkRulesFromParameters,
 } from "./sink";
+import { legsPerModule } from "./supports";
 import type { SinkRowContext, SinkRules } from "./sink";
 import {
   FACADE_DRAWER_GAP_CM,
@@ -29,11 +30,29 @@ import {
   sinkFacadeArea,
 } from "./facade-geometry";
 import { FIXED_BODY_MATERIAL_ID } from "./materials";
+import { resolveLevelFinishes, resolveModuleFinishes } from "./material-levels";
+import { hobOvenFillOf, hobOvenHasOven, isFacadeOnlyAppliance } from "./appliances";
+import { upperRowLayout, upperSideRowLayout } from "./kitchenLayout";
+import { mezzanineGeometry } from "./mezzanine";
+import { cornerVisibleWidthsFor } from "./wallFacade";
+import {
+  moduleHandle,
+  modulePushToOpen,
+  ovenDrawerHandle,
+  ovenDrawerPushToOpen,
+} from "./hardware";
+import {
+  pannalLayout,
+  pannalLowerFill,
+  pannalLowerShelves,
+  pannalLowerType,
+} from "./pannal";
 import { wardrobeBodyAreaSqm, wardrobeGeometry } from "./wardrobe-geometry";
 import { wardrobeFacadeGeometry } from "./wardrobe-facade-geometry";
 import { wardrobeHingePlan, wardrobeHingeNormsFromRules } from "./wardrobe-hinges";
 import { wardrobeDrawerCount, wardrobeRodCount } from "./wardrobe-components";
 import { wardrobeEdgePlan } from "./wardrobe-edge";
+import { calculateKitchenBreakdownV2 } from "./v2/kitchen";
 
 /**
  * CA-T-306D Phase 3A — новый Engine.
@@ -105,6 +124,43 @@ function priceRef(
   return price(map, ref, `${item.catalog}:${item.id}.${role}`);
 }
 
+/** Override конкретного декора; иначе — базовая ставка материала. */
+function materialPriceRef(
+  map: Map<string, number>,
+  item: CatalogItemInput,
+  role: string,
+  rule: PriceRulesInput,
+  key: string,
+): number {
+  const override = rule.materialPrices?.[key];
+  if (override !== undefined) return override;
+  return priceRef(map, item, role);
+}
+
+function facadeFamily(material: string): string {
+  return material === "ldsp" || material === "mdf" || material === "mdf_pvc"
+    ? material
+    : "mdf";
+}
+
+function facadeVariantKey(
+  material: string,
+  thickness: number,
+  finish: string,
+): string {
+  return `v2.facade.${facadeFamily(material)}.${thickness}.${finish}`;
+}
+
+function countertopVariantKey(
+  material: string,
+  thickness: number,
+  finish: string | undefined,
+): string {
+  return finish
+    ? `v2.countertop.${material}.${thickness}.${finish}`
+    : `v2.countertop.${material}.${thickness}`;
+}
+
 function preset(
   inputs: CalculationInputs,
   family: "kitchen" | "wardrobe",
@@ -143,7 +199,7 @@ function roundMoney(value: number, step: number): number {
   return Math.max(0, Math.round(value / step) * step);
 }
 
-function applyPromo(
+export function applyPromo(
   inputs: CalculationInputs,
   config: FurnitureConfig,
   subtotal: number,
@@ -262,7 +318,7 @@ function kitchenRowPositions(
  * Створки считаются по реальным размерам с зазорами; у мойки — по
  * существующему `sinkLayout().facadeBoxes`, у ящиков — по стопке фронтов.
  */
-function kitchenModuleFacadeArea(
+export function kitchenModuleFacadeArea(
   unit: KitchenModule,
   position: KitchenRowPosition,
   config: KitchenConfig,
@@ -302,7 +358,7 @@ function kitchenModuleFacadeArea(
   return field.areaSqm;
 }
 
-function supportPlanned(
+export function supportPlanned(
   inputs: CalculationInputs,
   config: KitchenConfig,
   sinkRules: SinkRules,
@@ -320,28 +376,23 @@ function supportPlanned(
   preliminary: boolean;
 } {
   const map = snapshotMap(inputs);
-  const systemItem = catalog(inputs, "supportSystem", config.supports.systemId);
-  const system = systemItem.attrs as {
+  const baseSystemItem = catalog(inputs, "supportSystem", config.supports.systemId);
+  // Пеналы и техника всегда на усиленных опорах (отдельная позиция прайса).
+  const heavySystemItem = catalog(inputs, "supportSystem", "heavy");
+  const baseSystem = baseSystemItem.attrs as {
     edgeInsetCm: number;
-    maxSpanCm: number;
-    maxLoadKgPerLeg: number;
     clipsPerLeg: number;
-    screwsPerLeg: number;
     tallAnchorSpacingCm: number;
-    tallCenterLegWidthCm: number;
   };
-  const maxSpanCm = config.supports.maxSpanCm ?? system.maxSpanCm;
-  const maxLoadKgPerLeg = config.supports.maxLoadKgPerLeg ?? system.maxLoadKgPerLeg;
+  const heavySystem = heavySystemItem.attrs as {
+    edgeInsetCm: number;
+    clipsPerLeg: number;
+    tallAnchorSpacingCm: number;
+  };
   const plinthClips = config.plinth && config.plinthMount === "clips";
-  const plinthScrews = config.plinth && config.plinthMount === "hidden";
-  const minLegSpacing = Number(inputs.parameters["engine.supports.minLegSpacingCm"]);
   const partitionSnap = Number(inputs.parameters["engine.supports.partitionSnapCm"]);
   const mergeTolerance = Number(inputs.parameters["engine.supports.mergeToleranceCm"]);
-  const loadKg = (type: KitchenModule["type"]): number =>
-    Number(inputs.parameters[`engine.supports.moduleLoadKg.${type}`] ?? 0);
-  const loadWidth = (type: KitchenModule["type"]): number =>
-    Number(inputs.parameters[`engine.supports.moduleLoadReferenceWidth.${type}`] ?? 60);
-  if (![minLegSpacing, partitionSnap, mergeTolerance].every(Number.isFinite)) {
+  if (![partitionSnap, mergeTolerance].every(Number.isFinite)) {
     fail("support parameters неполны");
   }
 
@@ -364,10 +415,10 @@ function supportPlanned(
   };
 
   const mergePositions = (
-    positions: Array<{ x: number; kind: string }>,
-  ): Array<{ x: number; kind: string }> => {
+    positions: Array<{ x: number; kind: string; single?: boolean }>,
+  ): Array<{ x: number; kind: string; single?: boolean }> => {
     const sorted = [...positions].sort((a, b) => a.x - b.x);
-    const result: Array<{ x: number; kind: string }> = [];
+    const result: Array<{ x: number; kind: string; single?: boolean }> = [];
     for (const position of sorted) {
       const previous = result[result.length - 1];
       if (previous && Math.abs(previous.x - position.x) <= mergeTolerance) {
@@ -385,38 +436,32 @@ function supportPlanned(
   let legs = 0;
   let frontLegs = 0;
   let backLegs = 0;
-  let clips = 0;
-  let screws = 0;
-  let anchors = 0;
+  let legsStandard = 0;
+  let legsHeavy = 0;
+  let clipsStandard = 0;
+  let clipsHeavy = 0;
+  let anchorsHeavy = 0;
 
   for (const unit of config.modules) {
     if (zoneOf(inputs, unit) !== "floor" || unit.ownSupports === true) continue;
+    const tall = isTall(unit);
+    const active = tall ? heavySystem : baseSystem;
     const width = unit.width;
     const edgeInset = Math.min(
-      Math.max(1, Math.round(system.edgeInsetCm)),
+      Math.max(1, Math.round(active.edgeInsetCm)),
       Math.floor(width / 4),
     );
-    const loadPerModule = loadKg(unit.type) * (width / (loadWidth(unit.type) || 60));
     const innerWidth = Math.max(0, width - edgeInset * 2);
-    const spanCount = Math.max(2, Math.ceil(innerWidth / maxSpanCm) + 1);
-    const loadCount = Math.max(
-      2,
-      Math.ceil(loadPerModule / Math.max(1, maxLoadKgPerLeg * 2)),
-    );
-    const tallRule = isTall(unit)
-      ? width >= system.tallCenterLegWidthCm
-        ? 3
-        : 2
-      : 2;
-    const maxBySpacing =
-      Math.floor(innerWidth / minLegSpacing) + (innerWidth > 0 ? 1 : 0);
-    const target = Math.max(spanCount, loadCount, tallRule);
-    const count = Math.min(Math.max(target, 2), Math.max(2, maxBySpacing));
+    const legsCount = legsPerModule(unit);
 
-    const positions: Array<{ x: number; kind: string }> = [];
-    const add = (x: number, kind: string): void => {
+    const positions: Array<{ x: number; kind: string; single?: boolean }> = [];
+    const add = (x: number, kind: string, single = false): void => {
       if (x < 0.5 || x > width - 0.5) return;
-      positions.push({ x: Math.round(x * 10) / 10, kind });
+      positions.push({
+        x: Math.round(x * 10) / 10,
+        kind,
+        ...(single ? { single: true } : {}),
+      });
     };
     if (innerWidth >= 2) {
       add(edgeInset, "edge");
@@ -424,56 +469,107 @@ function supportPlanned(
     } else {
       add(width / 2, "edge");
     }
-    for (let index = 1; index < count - 1; index += 1) {
-      if (innerWidth <= 0) break;
-      add(edgeInset + (innerWidth * index) / (count - 1), "span");
-    }
-    if (isTall(unit) && width >= system.tallCenterLegWidthCm && innerWidth > 0) {
-      add(width / 2, "tall-center");
-    }
-    for (const partition of partitionPositions(unit)) {
-      if (partition <= edgeInset + partitionSnap) continue;
-      if (partition >= width - edgeInset - partitionSnap) continue;
-      add(partition, "partition");
-    }
+    const partition = partitionPositions(unit).find(
+      (x) => x > edgeInset + partitionSnap && x < width - edgeInset - partitionSnap,
+    );
+    const centreX = partition ?? width / 2;
+    const centreKind = partition ? "partition" : tall ? "tall-center" : "span";
+    if (legsCount === 5) add(centreX, centreKind, true);
+    if (legsCount === 6) add(centreX, centreKind);
+
     const merged = mergePositions(positions);
-    const front = merged.length;
-    legs += front * 2;
-    frontLegs += front;
-    backLegs += front;
-    clips += plinthClips ? front * system.clipsPerLeg : 0;
-    screws += plinthScrews ? front * system.screwsPerLeg : 0;
-    anchors += isTall(unit)
-      ? Math.max(1, Math.ceil(unit.height / system.tallAnchorSpacingCm))
-      : 0;
+    const pairs = merged.filter((position) => !position.single).length;
+    const singles = merged.length - pairs;
+    const unitLegs = pairs * 2 + singles;
+    legs += unitLegs;
+    frontLegs += pairs;
+    backLegs += pairs;
+    if (tall) legsHeavy += unitLegs;
+    else legsStandard += unitLegs;
+    if (plinthClips) {
+      if (tall) clipsHeavy += pairs * active.clipsPerLeg;
+      else clipsStandard += pairs * active.clipsPerLeg;
+    }
+    /*
+     * Вторая нога углового модуля — отдельный ряд опор по стороне B.
+     * Длина ноги B − tm: зона основной ноги не считается повторно.
+     */
+    if (unit.type === "corner") {
+      const B = unit.cornerSide ?? unit.width;
+      const sideWidth = Math.max(0, B - Math.min(unit.depth, B));
+      if (sideWidth > 0) {
+        const sideEdgeInset = Math.min(
+          Math.max(1, Math.round(active.edgeInsetCm)),
+          Math.floor(sideWidth / 4),
+        );
+        const sideLegsCount =
+          sideWidth <= 80 ? 4 : sideWidth <= 100 ? 5 : 6;
+        const sidePositions: Array<{
+          x: number;
+          kind: string;
+          single?: boolean;
+        }> = [];
+        const addSide = (x: number, kind: string, single = false): void => {
+          if (x < 0.5 || x > sideWidth - 0.5) return;
+          sidePositions.push({
+            x: Math.round(x * 10) / 10,
+            kind,
+            ...(single ? { single: true } : {}),
+          });
+        };
+        if (sideWidth - sideEdgeInset * 2 >= 2) {
+          addSide(sideEdgeInset, "edge");
+          addSide(sideWidth - sideEdgeInset, "edge");
+        } else {
+          addSide(sideWidth / 2, "edge");
+        }
+        if (sideLegsCount === 5) addSide(sideWidth / 2, "span", true);
+        if (sideLegsCount === 6) addSide(sideWidth / 2, "span");
+        const sideMerged = mergePositions(sidePositions);
+        const sidePairs = sideMerged.filter(
+          (position) => !position.single,
+        ).length;
+        const sideSingles = sideMerged.length - sidePairs;
+        const sideLegs = sidePairs * 2 + sideSingles;
+        legs += sideLegs;
+        frontLegs += sidePairs;
+        backLegs += sidePairs;
+        legsStandard += sideLegs;
+        if (plinthClips) clipsStandard += sidePairs * active.clipsPerLeg;
+      }
+    }
+    if (tall) {
+      anchorsHeavy += Math.max(1, Math.ceil(unit.height / heavySystem.tallAnchorSpacingCm));
+    }
   }
 
-  const legPrice = priceRef(map, systemItem, "legPrice");
-  const clipPrice = priceRef(map, systemItem, "clipPrice");
-  const screwPrice = priceRef(map, systemItem, "screwPrice");
-  const anchorPrice = priceRef(map, systemItem, "anchorPrice");
+  const legPrice = (item: typeof baseSystemItem) => priceRef(map, item, "legPrice");
+  const clipPrice = (item: typeof baseSystemItem) => priceRef(map, item, "clipPrice");
+  const anchorPrice = (item: typeof baseSystemItem) => priceRef(map, item, "anchorPrice");
+
   const costParts = {
-    legs: legs * legPrice,
-    clips: clips * clipPrice,
-    screws: screws * screwPrice,
-    anchors: anchors * anchorPrice,
+    legs: legsStandard * legPrice(baseSystemItem) + legsHeavy * legPrice(heavySystemItem),
+    clips: clipsStandard * clipPrice(baseSystemItem) + clipsHeavy * clipPrice(heavySystemItem),
+    screws: 0,
+    anchors: anchorsHeavy * anchorPrice(heavySystemItem),
   };
+
   return {
     cost: costParts.legs + costParts.clips + costParts.screws + costParts.anchors,
     costParts,
     legs,
     frontLegs,
     backLegs,
-    clips,
-    screws,
-    anchors,
-    systemId: systemItem.id,
-    tallAnchorSpacingCm: system.tallAnchorSpacingCm,
+    clips: clipsStandard + clipsHeavy,
+    screws: 0,
+    anchors: anchorsHeavy,
+    systemId: baseSystemItem.id,
+    tallAnchorSpacingCm: heavySystem.tallAnchorSpacingCm,
     preliminary: true,
   };
 }
 
-function lightingPlanned(
+export function lightingPlanned(
   inputs: CalculationInputs,
   config: KitchenConfig,
 ): {
@@ -561,22 +657,45 @@ function lightingPlanned(
     });
 
   const lengths: number[] = [];
-  let cursor = 0;
-  for (const unit of config.modules) {
-    if (zoneOf(inputs, unit) !== "upper") continue;
-    const x0 = cursor;
-    const x1 = cursor + unit.width;
-    cursor = x1;
-    const start = x0 + endMargin;
-    const end = x1 - endMargin;
-    if (end - start <= 0.5) continue;
+  const upper = upperRowLayout(config);
+  const upperSide = upperSideRowLayout(config);
+  const cornerV = cornerVisibleWidthsFor(config, "upper");
+  const wallCorner = upper.find(
+    ({ module }) => module.type === "wallCorner",
+  )?.module;
+  const pushLength = (
+    rawStart: number,
+    rawEnd: number,
+    applyBlockers: boolean,
+  ) => {
+    const start = rawStart + endMargin;
+    const end = rawEnd - endMargin;
+    if (end - start <= 0.5) return;
     let blocked = 0;
-    for (const blocker of blockers) {
-      const overlap = Math.min(end, blocker.x1) - Math.max(start, blocker.x0);
-      if (overlap > 0) blocked += overlap;
+    if (applyBlockers) {
+      for (const blocker of blockers) {
+        const overlap = Math.min(end, blocker.x1) - Math.max(start, blocker.x0);
+        if (overlap > 0) blocked += overlap;
+      }
+      blocked = Math.min(blocked, end - start);
     }
-    blocked = Math.min(blocked, end - start);
     lengths.push(Math.max(0, (end - start - blocked) / 100));
+  };
+
+  for (const { module, x0, x1 } of upper) {
+    if (module.builtInHood === true) continue;
+    if (module.type === "wallCorner") continue;
+    pushLength(x0, x1, true);
+  }
+  if (wallCorner && cornerV) {
+    const A = wallCorner.width;
+    const B = wallCorner.cornerSide ?? wallCorner.width;
+    pushLength(A - cornerV.main, A, false);
+    pushLength(B - cornerV.side, B, false);
+  }
+  for (const { module, x0, x1 } of upperSide) {
+    if (module.builtInHood === true) continue;
+    pushLength(x0, x1, false);
   }
   const lengthM = round(lengths.reduce((sum, value) => sum + value, 0), 3);
   const active = lengths.filter((value) => value > 0).length;
@@ -693,24 +812,45 @@ export function calculateKitchenBreakdown(
   const map = snapshotMap(inputs);
   const rule = rules(inputs, map);
   const sinkRules = sinkRulesFromParameters(inputs.parameters);
-  const body = priceRef(
-    map,
-    catalog(inputs, "bodyMaterial", FIXED_BODY_MATERIAL_ID),
-    "ratePerSqm",
-  );
-  const facade = priceRef(map, catalog(inputs, "facadeMaterial", config.facadeMaterial), "ratePerSqm");
-  const style = priceRef(map, catalog(inputs, "facadeStyle", config.facadeStyle), "multiplier");
+  /*
+   * Декор может отличаться по уровням; ставка корпуса/фасада выбирается
+   * для конкретного модуля. Материал и толщина остаются общими.
+   */
+  const bodyRateFor = (finish: string): number =>
+    materialPriceRef(
+      map,
+      catalog(inputs, "bodyMaterial", FIXED_BODY_MATERIAL_ID),
+      "ratePerSqm",
+      rule,
+      `v2.material.ldsp16.${finish}`,
+    );
+  const facadeRateFor = (finish: string): number =>
+    materialPriceRef(
+      map,
+      catalog(inputs, "facadeMaterial", config.facadeMaterial),
+      "ratePerSqm",
+      rule,
+      facadeVariantKey(config.facadeMaterial, config.facadeThickness, finish),
+    );
   const handle = priceRef(map, catalog(inputs, "handle", config.handle), "rate");
-  const countertopRate = priceRef(
+  const countertopRate = materialPriceRef(
     map,
     catalog(inputs, "countertop", config.countertop),
     "ratePerLinearMeter",
+    rule,
+    countertopVariantKey(
+      config.countertop,
+      config.countertopThickness,
+      config.countertopFinish,
+    ),
   );
   const plinthMaterial = config.plinth
     ? catalog(inputs, "plinthMaterial", config.plinthMaterial)
     : undefined;
   const plinthRate = plinthMaterial
-    ? priceRef(map, plinthMaterial, "ratePerMeter")
+    ? rule.materialPrices?.[
+        `v2.plinth.${config.plinthMaterial}.${config.plinthFinish}`
+      ] ?? priceRef(map, plinthMaterial, "ratePerMeter")
     : 0;
   const plinthDelta =
     config.plinth
@@ -736,18 +876,119 @@ export function calculateKitchenBreakdown(
   const rowPositions = kitchenRowPositions(inputs, config.modules);
 
   for (const unit of config.modules) {
-    const presetValue = preset(inputs, "kitchen", unit.type);
-    const basePrice = price(map, presetValue.priceRef, `preset ${unit.type}`);
-    const moduleArea = area(unit.width, unit.height);
+    const unitFinishes = resolveModuleFinishes(config, unit);
+    const unitBodyRate = bodyRateFor(unitFinishes.bodyFinish);
+    const unitFacadeRate = facadeRateFor(unitFinishes.facadeFinish);
+    const mezzanineFinishes = resolveLevelFinishes(config, "mezzanine");
+    const mezzanineBodyRate = bodyRateFor(mezzanineFinishes.bodyFinish);
+    const mezzanineFacadeRate = facadeRateFor(
+      mezzanineFinishes.facadeFinish,
+    );
+    const facadeOnly = isFacadeOnlyAppliance(unit.type);
+    let basePrice = 0;
+    if (!facadeOnly) {
+      const presetValue = preset(inputs, "kitchen", unit.type);
+      if (!presetValue.priceRef) {
+        fail(`у пресета kitchen:${unit.type} нет priceRef (engineVersion 1)`);
+      }
+      basePrice = price(map, presetValue.priceRef, `preset ${unit.type}`);
+    }
+    const hoodUnit = unit.type === "wall" && unit.builtInHood === true;
+    const effectiveHeight = hoodUnit ? Math.max(0, unit.height - 5) : unit.height;
+    const unitPushToOpen = modulePushToOpen(config, unit);
+    const unitHandle = moduleHandle(config, unit);
+    const unitHandleRate = unitHandle === "none" ? 0 : handle;
+    const drawerPush = ovenDrawerPushToOpen(config, unit);
+    const drawerHandle = ovenDrawerHandle(config, unit);
+    const drawerHandleRate = drawerHandle === "none" ? 0 : handle;
+    const pushPrice = () =>
+      price(map, "kitchen.pushToOpenPerDoor", "pushToOpen");
+    const moduleArea = area(unit.width, effectiveHeight);
     const depthFactor = unit.depth / rule.bodyDepthReference;
-    bodyCost += basePrice + moduleArea * body * Math.max(0.5, depthFactor);
+    if (!facadeOnly) {
+      bodyCost +=
+        basePrice + moduleArea * unitBodyRate * Math.max(0.5, depthFactor);
+    }
+
+    /*
+     * Антресоль: отдельный корпус/фасад над родителем, считается теми же
+     * ставками. В legacy-движке нет отдельных строк ХДФ и кромки — они
+     * входят в площадь корпуса, как у остальных модулей.
+     */
+    const mezzanine = mezzanineGeometry(config, unit);
+    if (mezzanine) {
+      for (const leg of mezzanine.legs) {
+        const mezzArea = area(leg.widthCm, mezzanine.heightCm);
+        const legDepthFactor = leg.depthCm / rule.bodyDepthReference;
+        bodyCost +=
+          mezzArea * mezzanineBodyRate * Math.max(0.5, legDepthFactor);
+        shelfTotal += mezzanine.shelves;
+      }
+      for (const leg of mezzanine.legs) {
+        const position = rowPositions.get(unit.id) ?? { start: true, end: true };
+        const rowStart =
+          unit.type === "wallCorner"
+            ? leg.key === "main"
+              ? position.start
+              : false
+            : position.start;
+        const rowEnd =
+          unit.type === "wallCorner"
+            ? leg.key === "main"
+              ? false
+              : position.end
+            : position.end;
+        const mezzField = kitchenFacadeField({
+          widthCm: leg.facadeWidthCm,
+          heightCm: mezzanine.heightCm,
+          type: "wall",
+          rowStart,
+          rowEnd,
+          plinthHeightCm: 0,
+        });
+        const count = facadeDoorCount(leg.facadeWidthCm);
+        doorsTotal += count;
+        frontsCost += mezzField.areaSqm * mezzanineFacadeRate;
+        fittingsCost += count * price(map, "kitchen.hingePerDoor", "hinge");
+        if (config.hinge === "soft") {
+          fittingsCost += count * price(map, "kitchen.softClosePerDoor", "softClose");
+        }
+        if (unitPushToOpen) fittingsCost += count * pushPrice();
+        if (unitHandle !== "none") fittingsCost += count * unitHandleRate;
+      }
+    }
 
     const sinkRow = unit.type === "sink" ? sinkRows.get(unit.id) : undefined;
     const sinkTotals =
       unit.type === "sink" ? sinkFacadeTotals(unit, sinkRow, sinkRules) : null;
-    const doors = sinkTotals ? sinkTotals.doors : unit.type === "drawers" ? 0 : facadeDoorCount(unit.width);
+    /*
+     * «Варочная + духовка»: мебельный фронт под техникой — выдвижной ящик
+     * (`drawer`) или глухой неподвижный фасад (`blank`); распашных створок
+     * и петель у модуля нет.
+     */
+    const hobOvenHasOvenUnit = hobOvenHasOven(unit);
+    const hobOvenDrawer =
+      unit.type === "hobOven" &&
+      hobOvenHasOvenUnit &&
+      hobOvenFillOf(unit) === "drawer";
+    const doors = sinkTotals
+      ? sinkTotals.doors
+      : facadeOnly
+        ? 1
+        : unit.type === "drawers" || unit.type === "hobOven"
+          ? 0
+          : facadeDoorCount(unit.width);
+    /*
+     * «Плита + духовка» без духовки — обычная плита: фасадное поле без
+     * смещения под технику (как у legacy hob).
+     */
+    const facadeUnit = hoodUnit
+      ? { ...unit, height: effectiveHeight }
+      : unit.type === "hobOven" && !hobOvenHasOvenUnit
+        ? { ...unit, type: "hob" as const }
+        : unit;
     const facadeArea = kitchenModuleFacadeArea(
-      unit,
+      facadeUnit,
       rowPositions.get(unit.id) ?? { start: true, end: true },
       config,
       sinkRules,
@@ -756,31 +997,56 @@ export function calculateKitchenBreakdown(
     const addDoorFittings = (count: number) => {
       fittingsCost += count * price(map, "kitchen.hingePerDoor", "hinge");
       if (config.hinge === "soft") fittingsCost += count * price(map, "kitchen.softClosePerDoor", "softClose");
-      if (config.pushToOpen) fittingsCost += count * price(map, "kitchen.pushToOpenPerDoor", "pushToOpen");
-      if (config.handle !== "none") fittingsCost += count * handle;
+      if (unitPushToOpen) fittingsCost += count * pushPrice();
+      if (unitHandle !== "none") fittingsCost += count * unitHandleRate;
     };
     if (sinkTotals) {
       // Фасады мойки включают створки, фронты ящиков и панель бутылочницы.
       doorsTotal += sinkTotals.panels;
-      frontsCost += facadeArea * facade * style;
+      frontsCost += facadeArea * unitFacadeRate;
       if (doors > 0) addDoorFittings(doors);
+    } else if (facadeOnly) {
+      /* Только мебельный фасад: без петель, push-to-open и корпуса. */
+      doorsTotal += 1;
+      frontsCost += facadeArea * unitFacadeRate;
+      if (unitHandle !== "none") fittingsCost += unitHandleRate;
     } else {
       doorsTotal += doors;
       if (doors > 0) {
-        frontsCost += facadeArea * facade * style;
+        frontsCost += facadeArea * unitFacadeRate;
         addDoorFittings(doors);
       } else if (unit.type === "drawers") {
         drawerTotal += unit.drawers;
-        frontsCost += facadeArea * facade * style;
+        frontsCost += facadeArea * unitFacadeRate;
         fittingsCost += unit.drawers * price(map, "kitchen.drawerSlide", "drawerSlide");
         if (config.hinge === "soft") fittingsCost += unit.drawers * price(map, "kitchen.drawerSoftClose", "drawerSoftClose");
-        if (config.handle !== "none") fittingsCost += unit.drawers * handle;
+        if (unitPushToOpen) fittingsCost += unit.drawers * pushPrice();
+        if (unitHandle !== "none") fittingsCost += unit.drawers * unitHandleRate;
+      } else if (unit.type === "hobOven") {
+        frontsCost += facadeArea * unitFacadeRate;
+        if (!hobOvenHasOvenUnit) {
+          // Только плита: вместо духовки — выбранное число ящиков.
+          drawerTotal += unit.drawers;
+          fittingsCost += unit.drawers * price(map, "kitchen.drawerSlide", "drawerSlide");
+          if (config.hinge === "soft") fittingsCost += unit.drawers * price(map, "kitchen.drawerSoftClose", "drawerSoftClose");
+          if (unitPushToOpen) fittingsCost += unit.drawers * pushPrice();
+          if (unitHandle !== "none") fittingsCost += unit.drawers * unitHandleRate;
+        } else if (hobOvenDrawer) {
+          drawerTotal += 1;
+          fittingsCost += price(map, "kitchen.drawerSlide", "drawerSlide");
+          if (config.hinge === "soft") fittingsCost += price(map, "kitchen.drawerSoftClose", "drawerSoftClose");
+          if (drawerPush) fittingsCost += pushPrice();
+          if (drawerHandle !== "none") fittingsCost += drawerHandleRate;
+        }
       }
     }
 
     // См. legacy pricing.ts: при наличии sinkStorage полки мойки берутся
     // только из layout секций, а legacy unit.shelves не дублируется.
-    if (unit.type !== "sink" || !Array.isArray(unit.sinkStorage)) {
+    // Бутылочница — карго-механизм, полки не устанавливаются.
+    if (unit.type === "bottle") {
+      /* полки не устанавливаются */
+    } else if (unit.type !== "sink" || !Array.isArray(unit.sinkStorage)) {
       shelfTotal += unit.shelves;
     }
     if (unit.type === "sink") {
@@ -809,12 +1075,70 @@ export function calculateKitchenBreakdown(
           drawerTotal += section.drawers;
           fittingsCost += section.drawers * price(map, "kitchen.drawerSlide", "drawerSlide");
           if (config.hinge === "soft") fittingsCost += section.drawers * price(map, "kitchen.drawerSoftClose", "drawerSoftClose");
-          if (config.handle !== "none") fittingsCost += section.drawers * handle;
+          if (unitPushToOpen) fittingsCost += section.drawers * pushPrice();
+          if (unitHandle !== "none") fittingsCost += section.drawers * unitHandleRate;
         }
       }
     }
     if (unit.type === "hob") optionsCost += price(map, "kitchen.hobCutout", "hobCutout");
+    if (unit.type === "corner" && unit.cornerSink === true) {
+      // v1: вырез под мойку в углу тарифицируется той же ставкой.
+      optionsCost += price(map, "kitchen.sinkCutout", "sinkCutout");
+    }
     if (unit.type === "oven") optionsCost += price(map, "kitchen.ovenNiches", "ovenNiches");
+    if (unit.type === "tall") {
+      /*
+       * Пенал с техникой: каждая ниша (духовка/СВЧ) — отдельная позиция
+       * `ovenNiches` и усиленный горизонт под прибором. Сама техника
+       * в расчёт не входит.
+       */
+      const layout = pannalLayout(config, unit);
+      for (let index = 0; index < (layout?.appliances.length ?? 0); index += 1) {
+        optionsCost += price(map, "kitchen.ovenNiches", "ovenNiches");
+        optionsCost += price(
+          map,
+          "kitchen.ovenReinforcement",
+          "ovenReinforcement",
+        );
+      }
+      // Один ящик под духовкой в нижней части пенала.
+      if (
+        layout?.lowerDrawerCm !== null &&
+        layout?.lowerDrawerCm !== undefined &&
+        pannalLowerFill(unit) === "drawer"
+      ) {
+        drawerTotal += 1;
+        fittingsCost += price(map, "kitchen.drawerSlide", "drawerSlide");
+        if (config.hinge === "soft") {
+          fittingsCost += price(map, "kitchen.drawerSoftClose", "drawerSoftClose");
+        }
+        if (drawerPush) fittingsCost += pushPrice();
+        if (drawerHandle !== "none") fittingsCost += drawerHandleRate;
+      }
+      // Нижняя секция пенала без духовки: ящики или полки.
+      if (layout?.mode === "appliances" && layout.lowerDrawerCm === null) {
+        if (pannalLowerType(unit) === "drawers") {
+          drawerTotal += unit.drawers;
+          fittingsCost += unit.drawers * price(map, "kitchen.drawerSlide", "drawerSlide");
+          if (config.hinge === "soft") {
+            fittingsCost += unit.drawers * price(map, "kitchen.drawerSoftClose", "drawerSoftClose");
+          }
+          if (unitPushToOpen) fittingsCost += unit.drawers * pushPrice();
+          if (unitHandle !== "none") fittingsCost += unit.drawers * unitHandleRate;
+        } else {
+          shelfTotal += pannalLowerShelves(unit);
+        }
+      }
+    }
+    if (unit.type === "hobOven") {
+      // Вырез в столешнице под варочную панель есть всегда; ниша и усиление
+      // под духовку — только если духовка включена.
+      optionsCost += price(map, "kitchen.hobCutout", "hobCutout");
+      if (hobOvenHasOvenUnit) {
+        optionsCost += price(map, "kitchen.ovenNiches", "ovenNiches");
+        optionsCost += price(map, "kitchen.ovenReinforcement", "ovenReinforcement");
+      }
+    }
   }
 
   optionsCost += shelfTotal * price(map, "kitchen.shelf", "shelf");
@@ -822,7 +1146,8 @@ export function calculateKitchenBreakdown(
   const countertopWidth = config.modules
     // TG-C3: самостоятельная напольная бутылочница входит в длину столешницы;
     // встроенный механизм (`sinkStorage[].bottle`) ширину не добавляет.
-    .filter((unit) => ["base", "sink", "hob", "drawers", "bottle"].includes(unit.type))
+    // Г-образный угол — обычный напольный модуль под столешницей.
+    .filter((unit) => ["base", "sink", "hob", "drawers", "bottle", "hobOven", "corner", "dishwasher", "washingMachine", "underFridge", "waste"].includes(unit.type))
     .reduce((sum, unit) => sum + unit.width, 0) / 100;
   optionsCost += countertopWidth * countertopRate;
 
@@ -856,9 +1181,12 @@ export function calculateKitchenBreakdown(
   lines.push({ id: "kitchen.base", amount: baseCost });
   lines.push({ id: "kitchen.body", amount: Math.round(bodyCost), moduleCount: config.modules.length, bodyMaterialId: FIXED_BODY_MATERIAL_ID });
   lines.push({ id: "kitchen.fronts", amount: Math.round(frontsCost), doors: doorsTotal, drawers: drawerTotal });
-  lines.push({ id: "kitchen.fittings", amount: Math.round(fittingsCost), pushToOpen: config.pushToOpen });
+  const anyPushToOpen = config.modules.some((module) =>
+    modulePushToOpen(config, module),
+  );
+  lines.push({ id: "kitchen.fittings", amount: Math.round(fittingsCost), pushToOpen: anyPushToOpen });
   lines.push({ id: "kitchen.options", amount: Math.round(optionsCost), countertopMeters: countertopWidth, shelves: shelfTotal });
-  if (config.pushToOpen) lines.push({ id: "kitchen.pushToOpen", amount: 0 });
+  if (anyPushToOpen) lines.push({ id: "kitchen.pushToOpen", amount: 0 });
   if (config.plinth) {
     lines.push({
       id: "kitchen.plinth",
@@ -934,13 +1262,24 @@ export function calculateWardrobeBreakdown(
 ): CalculationBreakdown {
   const map = snapshotMap(inputs);
   const rule = rules(inputs, map);
-  const body = priceRef(
+  const body = materialPriceRef(
     map,
     catalog(inputs, "bodyMaterial", FIXED_BODY_MATERIAL_ID),
     "ratePerSqm",
+    rule,
+    `v2.material.ldsp16.${config.bodyFinish}`,
   );
-  const facade = priceRef(map, catalog(inputs, "facadeMaterial", config.facadeMaterial), "ratePerSqm");
-  const style = priceRef(map, catalog(inputs, "facadeStyle", config.facadeStyle), "multiplier");
+  const facade = materialPriceRef(
+    map,
+    catalog(inputs, "facadeMaterial", config.facadeMaterial),
+    "ratePerSqm",
+    rule,
+    facadeVariantKey(
+      config.facadeMaterial,
+      config.facadeThickness,
+      config.facadeFinish,
+    ),
+  );
   const handle = priceRef(map, catalog(inputs, "handle", config.handle), "rate");
   const geometry = wardrobeGeometry(config);
   const width = geometry.widthMm / 10;
@@ -948,7 +1287,7 @@ export function calculateWardrobeBreakdown(
   const bodyCost = totalArea * body;
   const facadeGeometry = wardrobeFacadeGeometry(config, geometry);
   const facadeArea = facadeGeometry.totalAreaSqm;
-  const frontsCost = facadeArea * facade * style;
+  const frontsCost = facadeArea * facade;
   const doorsTotal = facadeGeometry.panels.length;
   // NEW-N1: нормы петель/плотностей — только из rulesSnapshot (fail-closed).
   const hingeNorms = wardrobeHingeNormsFromRules(inputs.rulesSnapshot?.rules);
@@ -979,9 +1318,20 @@ export function calculateWardrobeBreakdown(
   if (config.plinth) optionsCost += (width / 100) * price(map, "wardrobe.plinthPerMeter", "plinth");
   if (config.ledLighting) optionsCost += config.sections.length * price(map, "wardrobe.ledPerSection", "led");
   const edgePlan = wardrobeEdgePlan(config, {
-    pvc04: price(map, "wardrobe.edgePvc04", "edge"),
-    pvc1: price(map, "wardrobe.edgePvc1", "edge"),
-    pvc2: price(map, "wardrobe.edgePvc2", "edge"),
+    pvc04:
+      rule.materialPrices?.[`v2.edge.04.${config.bodyFinish}`] ??
+      price(map, "wardrobe.edgePvc04", "edge"),
+    pvc1:
+      rule.materialPrices?.[`v2.edge.1.${config.bodyFinish}`] ??
+      price(map, "wardrobe.edgePvc1", "edge"),
+    pvc2:
+      rule.materialPrices?.[
+        `v2.edge.2.${
+          config.facadeMaterial === "ldsp"
+            ? config.facadeFinish
+            : config.bodyFinish
+        }`
+      ] ?? price(map, "wardrobe.edgePvc2", "edge"),
   }, geometry, facadeGeometry);
   optionsCost += edgePlan.totalCost;
   const baseCost = price(map, "wardrobe.baseCost", "baseCost");
@@ -1022,6 +1372,14 @@ export function calculateBreakdown(
   config: FurnitureConfig,
   inputs: CalculationInputs,
 ): CalculationBreakdown {
+  if (config.kind === "kitchen" && inputs.priceSnapshot.rules.engineVersion === 2) {
+    return calculateKitchenBreakdownV2(config, inputs, {
+      facadeArea: kitchenModuleFacadeArea,
+      supportPlan: supportPlanned,
+      lightingPlan: lightingPlanned,
+      applyPromo,
+    });
+  }
   return config.kind === "kitchen"
     ? calculateKitchenBreakdown(config, inputs)
     : calculateWardrobeBreakdown(config, inputs);

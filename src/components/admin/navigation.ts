@@ -21,13 +21,12 @@ export interface AdminSection {
   /** Задача плана, в которой раздел получил функциональность. */
   nextTask: string;
 }
-
 export const ADMIN_SECTIONS: readonly AdminSection[] = [
   {
     id: "overview",
     index: "00",
-    title: "Обзор системы",
-    group: "A. Обзор",
+    title: "Обзор",
+    group: "A. Работа",
     slug: "",
     href: "/admin",
     description: "Сводное состояние расчётной системы и переходы в разделы.",
@@ -56,18 +55,18 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   {
     id: "materials",
     index: "02B",
-    title: "Материалы и характеристики",
+    title: "Материалы",
     group: "D. Материалы и характеристики",
     slug: "materials",
-    href: "/admin/materials",
-    description: "Фактические материалы, толщины, плотности и применимость.",
+    href: "/admin/prices/materials",
+    description: "Цены всех декоров и вариантов материалов.",
     nextTask: "CALC-ADMIN-MATERIALS",
   },
   {
     id: "modules",
     index: "03",
-    title: "Мебельные модули",
-    group: "B. Мебельные модули",
+    title: "Модули и правила",
+    group: "C. Модули и правила",
     slug: "modules",
     href: "/admin/modules",
     description: "Пресеты, управляемый состав кухни и конфигурация шкафа.",
@@ -76,12 +75,23 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   {
     id: "hardware",
     index: "04",
-    title: "Фурнитура и опоры",
+    title: "Фурнитура и крепёж",
     group: "C. Каталоги",
     slug: "hardware",
     href: "/admin/hardware",
-    description: "Ручки, петли, направляющие и системы опор.",
+    description: "Цены ручек, петель, ящиков, опор и крепежа.",
     nextTask: "CA-T-503",
+  },
+  {
+    id: "production",
+    index: "04B",
+    title: "Работы и правила",
+    group: "D. Материалы и характеристики",
+    slug: "production",
+    href: "/admin/production",
+    description:
+      "Производственные работы, операции по столешницам, правила и состав модулей.",
+    nextTask: "P-V2-ADMIN",
   },
   {
     id: "lighting",
@@ -106,11 +116,11 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   {
     id: "prices",
     index: "06",
-    title: "Цены и тарифы",
-    group: "F. Цены и тарифы",
+    title: "Цены",
+    group: "B. Экономика",
     slug: "prices",
     href: "/admin/prices",
-    description: "Ставки, коммерческие правила, версии прайса и публикация.",
+    description: "Версии прайса, diff, комментарий и публикация.",
     nextTask: "CA-T-504",
   },
   {
@@ -146,8 +156,8 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   {
     id: "projects",
     index: "08",
-    title: "Проекты и пересчёт",
-    group: "I. Проекты и версии",
+    title: "Проекты",
+    group: "A. Работа",
     slug: "projects",
     href: "/admin/projects",
     description: "Сохранённые проекты, пересчёт и история стоимости.",
@@ -156,8 +166,8 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   {
     id: "versions",
     index: "09",
-    title: "Версии и публикации",
-    group: "J. Версии и публикации",
+    title: "Публикации",
+    group: "D. История",
     slug: "versions",
     href: "/admin/versions",
     description: "Версии прайса, правил, изменения и журнал административных действий.",
@@ -174,17 +184,81 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
     nextTask: "CA-T-506",
   },
   {
+    id: "qa",
+    index: "10B",
+    title: "Геометрическое QA",
+    group: "K. Диагностика",
+    slug: "qa",
+    href: "/admin/qa",
+    description:
+      "Автоматические проверки геометрии кухни: модули, сочетания, stress и визуальные сценарии.",
+    nextTask: "GEOMETRY-QA-1",
+  },
+  {
+    id: "notifications",
+    index: "13",
+    title: "Уведомления",
+    group: "A. Работа",
+    slug: "notifications",
+    href: "/admin/notifications",
+    description:
+      "Просроченные действия и напоминания по заявкам, внешние каналы и журнал отправок.",
+    nextTask: "NOTIFY-1",
+  },
+  {
     id: "leads",
     index: "11",
     title: "Заявки",
-    group: "L. Заявки",
+    group: "A. Работа",
     slug: "leads",
     href: "/admin/leads",
     description:
       "Заявки клиентов: контакты, тип мебели, стоимость и переход к связанному проекту.",
     nextTask: "CA-GL-25",
   },
+  {
+    id: "store",
+    index: "14",
+    title: "Магазин",
+    group: "A. Работа",
+    slug: "store",
+    href: "/admin/store",
+    description:
+      "Витрина, товары и заказы: оплата отмечается вручную, доставка согласуется с менеджером.",
+    nextTask: "STORE-1",
+  },
+  {
+    id: "system",
+    index: "12",
+    title: "Настройки и система",
+    group: "E. Система",
+    slug: "system",
+    href: "/admin/system",
+    description:
+      "Состояние приложения, тревоги, диагностика, QA и инженерные справочники.",
+    nextTask: "P-0108",
+  },
 ] as const;
+
+/**
+ * Владелец видит только 7 разделов. Остальные страницы остаются рабочими,
+ * но доступны как вкладки/ссылки внутри «Цен», «Модулей», «Проектов» и
+ * «Системы» — чтобы не засорять навигацию.
+ */
+const PRIMARY_SECTION_IDS = [
+  "overview",
+  "leads",
+  "projects",
+  "store",
+  "prices",
+  "notifications",
+  "system",
+] as const;
+
+export const PRIMARY_SECTIONS: readonly AdminSection[] =
+  PRIMARY_SECTION_IDS.map((id) => ADMIN_SECTIONS.find((section) => section.id === id)).filter(
+    (section): section is AdminSection => Boolean(section),
+  );
 
 const BY_SLUG = new Map(
   ADMIN_SECTIONS.map((section) => [section.slug, section] as const),

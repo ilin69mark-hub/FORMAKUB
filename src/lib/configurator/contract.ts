@@ -132,8 +132,11 @@ export interface ModulePresetInput {
   depth: DimensionRange;
   defaultShelves: number;
   defaultDrawers: number;
-  /** Единственный источник base price: PriceItem → snapshot.amount. */
-  priceRef: PriceItemId;
+  /**
+   * Необязательная ссылка на ставку. В v2 цена строится по деталям, пресет
+   * отвечает только за геометрию, поэтому `priceRef` может отсутствовать.
+   */
+  priceRef?: PriceItemId;
 }
 
 export type PlinthAdjustmentKey = `plinth:${string}:${string}`;
@@ -152,6 +155,29 @@ export interface PriceRulesInput {
   complexityMax: number;
   bodyDepthReference: number;
   bodyFactor: number;
+  /** Версия формул: 1 — текущая, 2 — подетальный расчёт. */
+  engineVersion?: 1 | 2;
+  /** Маржа на всё, кроме работ, %. */
+  marginPercent?: number;
+  /** Еврозапил угла включён. */
+  euroCutEnabled?: boolean;
+  /** Числовые нормы (редактируются в админке). */
+  norms?: {
+    shelfHolders?: number;
+    drawerConfirmats?: number;
+    drawerScrews?: number;
+    applianceShelfConfirmats?: number;
+    countertopBracketsPerM?: number;
+    hingeTo900?: number;
+    hingeTo1500?: number;
+    hingeTo2000?: number;
+  };
+  /**
+   * Цены конкретных декоров/вариантов материалов. Ключ — стабильный
+   * variant-key (`v2.material.ldsp16.<finishId>`, `v2.facade.<family>.<mm>.<finishId>`
+   * и т.п.); отсутствие ключа означает базовую ставку материала.
+   */
+  materialPrices?: Record<string, number>;
 }
 
 export interface PriceSnapshotInput {
@@ -247,6 +273,9 @@ export const CALCULATION_LINE_IDS = [
   "kitchen.lighting.psu", "kitchen.lighting.control",
   "kitchen.lighting.install", "kitchen.supportPreliminary",
   "kitchen.sidePanels", "kitchen.complexity", "kitchen.minOrder",
+  "kitchen.carcass", "kitchen.hdf", "kitchen.edge", "kitchen.fasteners",
+  "kitchen.shelves", "kitchen.drawers", "kitchen.facades",
+  "kitchen.countertop", "kitchen.works", "kitchen.margin",
   "wardrobe.base", "wardrobe.body", "wardrobe.fronts",
   "wardrobe.fittings", "wardrobe.options", "wardrobe.led",
   "wardrobe.plinth", "wardrobe.pushToOpen", "wardrobe.minOrder",
@@ -288,6 +317,16 @@ export type CalculationLine =
   | (CalculationLineBase<"kitchen.sidePanels"> & { count: number })
   | (CalculationLineBase<"kitchen.complexity"> & { factor: number })
   | CalculationLineBase<"kitchen.minOrder">
+  | (CalculationLineBase<"kitchen.carcass"> & { areaSqm: number; panels: number })
+  | (CalculationLineBase<"kitchen.hdf"> & { areaSqm: number })
+  | (CalculationLineBase<"kitchen.edge"> & { length04: number; length1: number; length2: number })
+  | (CalculationLineBase<"kitchen.fasteners"> & { confirmats: number; caps: number })
+  | (CalculationLineBase<"kitchen.shelves"> & { shelves: number; holders: number; applianceShelves: number })
+  | (CalculationLineBase<"kitchen.drawers"> & { drawers: number; boxes: number })
+  | (CalculationLineBase<"kitchen.facades"> & { doors: number; drawerFronts: number; areaSqm: number })
+  | (CalculationLineBase<"kitchen.countertop"> & { meters: number; cuts: number; cutouts: number })
+  | (CalculationLineBase<"kitchen.works"> & { operations: number })
+  | (CalculationLineBase<"kitchen.margin"> & { percent: number })
   | CalculationLineBase<"wardrobe.base">
   | (CalculationLineBase<"wardrobe.body"> & { totalArea: number; bodyMaterialId: string })
   | (CalculationLineBase<"wardrobe.fronts"> & { doors: number; facadeMaterialId: string })
@@ -296,6 +335,16 @@ export type CalculationLine =
   | (CalculationLineBase<"wardrobe.led"> & { sections: number })
   | (CalculationLineBase<"wardrobe.plinth"> & { widthCm: number })
   | CalculationLineBase<"wardrobe.pushToOpen"> | CalculationLineBase<"wardrobe.minOrder">;
+
+export interface CalculationWorkLine {
+  id: string;
+  label: string;
+  group: string;
+  quantity: number;
+  unit: string;
+  rate: number;
+  amount: number;
+}
 
 export interface CalculationBreakdown {
   currency: "RUB";
@@ -311,6 +360,16 @@ export interface CalculationBreakdown {
   minOrderApplied: boolean;
   lines: CalculationLine[];
   promo: PromoResult | null;
+  /** v2: материалы и покупные комплектующие без работ. */
+  materialsCost?: number;
+  /** v2: производственные работы. */
+  worksCost?: number;
+  /** v2: маржа в рублях (только на материалы). */
+  marginAmount?: number;
+  /** v2: ставка маржи, %. */
+  marginPercent?: number;
+  /** v2: детализация работ по операциям. */
+  workLines?: CalculationWorkLine[];
 }
 
 export interface CalculationResult {
@@ -481,10 +540,103 @@ export function validatePriceSnapshot(
       "bodyDepthReference",
       "bodyFactor",
     ] as const;
-    exactKeys(input.rules, ruleKeys, "priceSnapshot.rules", issues);
+    const optionalRuleKeys = [
+      "engineVersion",
+      "marginPercent",
+      "euroCutEnabled",
+      "norms",
+      "materialPrices",
+    ] as const;
+    const allowedRuleKeys = new Set<string>([...ruleKeys, ...optionalRuleKeys]);
+    for (const key of Object.keys(input.rules)) {
+      if (!allowedRuleKeys.has(key)) {
+        issues.push({
+          path: `priceSnapshot.rules.${key}`,
+          message: "неизвестное поле контракта",
+        });
+      }
+    }
     for (const key of ruleKeys) {
-      if (!finiteNumber(input.rules[key])) {
+      if (!(key in input.rules)) {
+        issues.push({
+          path: `priceSnapshot.rules.${key}`,
+          message: "обязательное поле отсутствует",
+        });
+      } else if (!finiteNumber(input.rules[key])) {
         issues.push({ path: `priceSnapshot.rules.${key}`, message: "конечное число" });
+      }
+    }
+    if (
+      input.rules.engineVersion !== undefined &&
+      input.rules.engineVersion !== 1 &&
+      input.rules.engineVersion !== 2
+    ) {
+      issues.push({ path: "priceSnapshot.rules.engineVersion", message: "1 или 2" });
+    }
+    if (
+      input.rules.marginPercent !== undefined &&
+      (!finiteNumber(input.rules.marginPercent) || input.rules.marginPercent < 0)
+    ) {
+      issues.push({ path: "priceSnapshot.rules.marginPercent", message: "число ≥ 0" });
+    }
+    if (
+      input.rules.euroCutEnabled !== undefined &&
+      typeof input.rules.euroCutEnabled !== "boolean"
+    ) {
+      issues.push({ path: "priceSnapshot.rules.euroCutEnabled", message: "boolean" });
+    }
+    if (input.rules.norms !== undefined) {
+      if (!isRecord(input.rules.norms)) {
+        issues.push({ path: "priceSnapshot.rules.norms", message: "ожидался объект" });
+      } else {
+        for (const key of [
+          "shelfHolders",
+          "drawerConfirmats",
+          "drawerScrews",
+          "applianceShelfConfirmats",
+          "countertopBracketsPerM",
+          "hingeTo900",
+          "hingeTo1500",
+          "hingeTo2000",
+        ]) {
+          const value = input.rules.norms[key];
+          if (value !== undefined && (!finiteNumber(value) || value < 0)) {
+            issues.push({
+              path: `priceSnapshot.rules.norms.${key}`,
+              message: "число ≥ 0",
+            });
+          }
+        }
+      }
+    }
+    if (input.rules.materialPrices !== undefined) {
+      if (!isRecord(input.rules.materialPrices)) {
+        issues.push({
+          path: "priceSnapshot.rules.materialPrices",
+          message: "ожидался объект",
+        });
+      } else {
+        const entries = Object.entries(input.rules.materialPrices);
+        if (entries.length > 2000) {
+          issues.push({
+            path: "priceSnapshot.rules.materialPrices",
+            message: "слишком много вариантов (> 2000)",
+          });
+        }
+        for (const [key, value] of entries) {
+          if (!key.trim() || key.length > 200) {
+            issues.push({
+              path: `priceSnapshot.rules.materialPrices.${key}`,
+              message: "ключ варианта: 1..200 символов",
+            });
+          }
+          if (!finiteNumber(value) || value < 0) {
+            issues.push({
+              path: `priceSnapshot.rules.materialPrices.${key}`,
+              message: "число ≥ 0",
+            });
+          }
+        }
       }
     }
     if (finiteNumber(input.rules.rounding) && input.rules.rounding <= 0) {
@@ -942,7 +1094,7 @@ export function validateCalculationInputs(
         issues.push(...validated.issues.map((issue) => ({ ...issue, path: `inputs.presets[${index}].${issue.path.replace(/^modulePreset\.?/, "")}` })));
         return;
       }
-      if (!priceIds.has(validated.value.priceRef)) {
+      if (validated.value.priceRef && !priceIds.has(validated.value.priceRef)) {
         issues.push({
           path: `inputs.presets[${index}].priceRef`,
           message: `PriceItem "${validated.value.priceRef}" отсутствует в priceSnapshot`,

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { defaultKitchen, makeKitchenModule, normalizeKitchen } from "./defaults";
 import type { KitchenModule } from "./types";
+import { buildAxonometricScene } from "./axonometric";
 import { buildThreeKitchen } from "./threeAdapter";
 
 function kitchen(modules: KitchenModule[], orientation?: 0 | 90 | 180 | 270) {
@@ -15,7 +16,7 @@ function kitchen(modules: KitchenModule[], orientation?: 0 | 90 | 180 | 270) {
   });
 }
 
-const cornerKitchen = () =>
+const cornerKitchen = (orientation?: 0 | 90 | 180 | 270) =>
   kitchen([
     makeKitchenModule("corner", { id: "c1", width: 90, depth: 55.8 }),
     makeKitchenModule("base", { id: "m1", width: 60, height: 85, depth: 55.8 }),
@@ -34,7 +35,7 @@ const cornerKitchen = () =>
       depth: 35,
       cornerSide: 90,
     }),
-  ]);
+  ], orientation);
 
 const directKitchen = () =>
   kitchen([
@@ -44,6 +45,56 @@ const directKitchen = () =>
   ]);
 
 describe("Three.js geometry adapter", () => {
+  it("создаёт отдельные материалы по уровням", () => {    const config = normalizeKitchen({
+      ...directKitchen(),
+      levelFinishes: {
+        upper: {
+          bodyFinish: "lamplit-162pe",
+          facadeFinish: "lmdf-162pe",
+        },
+      },
+    });
+    const data = buildThreeKitchen(config);
+    const keys = new Set(data.materials.map((item) => item.key));
+    expect(keys.has("facade:upper")).toBe(true);
+    expect(keys.has("edge:upper")).toBe(true);
+    expect(keys.has("body:upper")).toBe(true);
+    expect(keys.has("bodyEdgeBand:upper")).toBe(true);
+    expect(data.groups.some((group) => group.key === "facade:upper")).toBe(
+      true,
+    );
+    expect(data.groups.some((group) => group.key === "body:upper")).toBe(true);
+  });
+
+  it("антресоль получает материалы уровня mezzanine", () => {
+    const config = normalizeKitchen({
+      ...kitchen([
+        makeKitchenModule("base", { id: "mb", width: 60, height: 85, depth: 55.8 }),
+        makeKitchenModule("wall", {
+          id: "mw",
+          width: 60,
+          height: 72,
+          depth: 35,
+          mezzanine: { shelves: 1 },
+        }),
+      ]),
+      levelFinishes: {
+        mezzanine: {
+          bodyFinish: "lamplit-162pe",
+          facadeFinish: "lmdf-162pe",
+        },
+      },
+    });
+    const data = buildThreeKitchen(config);
+    const keys = new Set(data.materials.map((item) => item.key));
+    expect(keys.has("facade:mezzanine")).toBe(true);
+    expect(keys.has("edge:mezzanine")).toBe(true);
+    expect(keys.has("body:mezzanine")).toBe(true);
+    expect(data.groups.some((group) => group.key === "facade:mezzanine")).toBe(
+      true,
+    );
+  });
+
   it("строит группы материалов и модули с ID для Г-кухни", () => {
     const data = buildThreeKitchen(cornerKitchen());
     expect(data.modules.map((item) => item.id).sort()).toEqual([
@@ -71,6 +122,84 @@ describe("Three.js geometry adapter", () => {
     expect(data.bounds.max.x).toBeGreaterThan(data.bounds.min.x);
     expect(data.bounds.max.y).toBeGreaterThan(data.bounds.min.y);
     expect(data.bounds.max.z).toBeGreaterThan(data.bounds.min.z);
+  });
+
+  it("тёмные торцы и полоса стоят у лицевой плоскости фасада", () => {
+    const config = directKitchen();
+    const data = buildThreeKitchen(config);
+    const reveal = data.groups.find((group) => group.key === "reveal");
+    expect(reveal).toBeDefined();
+    const thickness = config.facadeThickness / 10;
+    const bodyDepth = 55.8;
+    const ys = reveal!.positions.filter((_, index) => index % 3 === 1);
+    const maxY = Math.max(...ys);
+    const minY = Math.min(...ys);
+    // Тёмный торец доходит до лицевой плоскости панели.
+    expect(
+      ys.some((y) => Math.abs(y - (bodyDepth + thickness)) < 1e-6),
+    ).toBe(true);
+    // Полоса в зазоре — на 1 мм впереди этой плоскости, чтобы её не
+    // перекрывали торцы и фаска створок на косом угле.
+    expect(maxY).toBeCloseTo(bodyDepth + thickness + 0.1, 5);
+    expect(
+      ys.some((y) => Math.abs(y - (bodyDepth + thickness + 0.1)) < 1e-6),
+    ).toBe(true);
+    // Тёмный торец идёт на всю глубину 19 мм, но только у соседнего фасада.
+    expect(minY).toBeCloseTo(bodyDepth, 5);
+    const material = data.materials.find((item) => item.key === "reveal");
+    expect(material?.color).toBe("#4a4640");
+    /*
+     * Внутренний торец створки у стыка уходит в тёмную группу, а не в
+     * обычную кромку: иначе светлый торец перекрывает полосу в зазоре.
+     */
+    const edge = data.groups.find((group) => group.key === "edge")!;
+    const hasSideAt = (group: typeof edge, x: number) => {
+      for (let t = 0; t + 2 < group.indices.length; t += 3) {
+        const ids = [
+          group.indices[t],
+          group.indices[t + 1],
+          group.indices[t + 2],
+        ];
+        if (
+          !ids.every(
+            (id) => Math.abs(group.positions[id * 3] - x) < 1e-6,
+          )
+        ) {
+          continue;
+        }
+        const nx =
+          ids.reduce((sum, id) => sum + group.normals[id * 3], 0) / 3;
+        if (Math.abs(nx) > 0.99) return true;
+      }
+      return false;
+    };
+    expect(hasSideAt(edge, 59.9)).toBe(false);
+    expect(hasSideAt(reveal!, 59.9)).toBe(true);
+    expect(hasSideAt(edge, 60.1)).toBe(false);
+    expect(hasSideAt(reveal!, 60.1)).toBe(true);
+    const edgeBand = data.groups.find((group) => group.key === "edgeBand")!;
+    expect(hasSideAt(edgeBand, 59.9)).toBe(false);
+    expect(hasSideAt(edgeBand, 60.1)).toBe(false);
+  });
+
+  it("щель пенала с техникой — тёмная полоса светлее чёрного фронта", () => {
+    const config = kitchen([
+      makeKitchenModule("tall", {
+        id: "pannal",
+        width: 60,
+        height: 230,
+        depth: 55.8,
+        pannalOven: true,
+        pannalOvenPosition: "low",
+        pannalMicrowave: true,
+      }),
+    ]);
+    const data = buildThreeKitchen(config);
+    const gap = data.materials.find((item) => item.key === "applianceGap");
+    expect(gap?.color).toBe("#4a4640");
+    const group = data.groups.find((item) => item.key === "applianceGap");
+    expect(group).toBeDefined();
+    expect(group!.positions.length).toBeGreaterThan(0);
   });
 
   it("угловой корпус: две L-ноги и единая L-верхняя грань", () => {
@@ -247,7 +376,7 @@ describe("Three.js geometry adapter", () => {
       lighting: { ...base.lighting, diffuser: "frosted" },
     });
     expect(clear.ledWash).toEqual(frosted.ledWash);
-    expect(clear.ledCounter).toEqual(frosted.ledCounter);
+    expect(clear.ledCounters).toEqual(frosted.ledCounters);
 
     const surface = buildThreeKitchen({
       ...base,
@@ -261,13 +390,24 @@ describe("Three.js geometry adapter", () => {
       ...base,
       lighting: { ...base.lighting, profile: "corner" },
     });
-    // Накладной/врезной — на середине глубины (35 / 2 = 17.5),
-    // угловой — у стены.
-    expect(surface.lights[0].y).toBeCloseTo(17.5, 5);
-    expect(recessed.lights[0].y).toBeCloseTo(17.5, 5);
+    // Накладной/врезной — в передней трети глубины: монтаж 35 × 0.82 = 28.7,
+    // плюс смещение центра диффузора 0.55.
+    expect(surface.lights[0].y).toBeCloseTo(29.25, 5);
+    expect(recessed.lights[0].y).toBeCloseTo(28.7, 5);
     expect(corner.lights[0].y).toBeLessThan(2);
     // Накладной выступает ниже врезного.
     expect(surface.lights[0].z).toBeLessThan(recessed.lights[0].z);
+    // Цель света: накладной/угловой — к стене, врезной — вниз.
+    expect(surface.lights[0].target.y).toBeLessThan(surface.lights[0].y);
+    expect(recessed.lights[0].target.y).toBeCloseTo(
+      recessed.lights[0].y,
+      5,
+    );
+    expect(corner.lights[0].target.y).toBeCloseTo(0, 5);
+    // Линейный источник: ширина = длине прогона, высота = диффузору.
+    expect(surface.lights[0].width).toBeCloseTo(60, 5);
+    expect(surface.lights[0].height).toBeCloseTo(1.2, 5);
+    expect(surface.lights[0].intensity).toBeGreaterThan(0);
     // Угловой сильнее засвечивает фартук, врезной слабее накладного.
     expect(corner.ledWash!.opacity).toBeGreaterThan(surface.ledWash!.opacity);
     expect(recessed.ledWash!.opacity).toBeLessThan(
@@ -279,9 +419,170 @@ describe("Three.js geometry adapter", () => {
     expect(recessed.ledWash!.spread).toBeLessThan(
       surface.ledWash!.spread,
     );
-    expect(surface.ledCounter).not.toBeNull();
-    expect(corner.ledCounter).not.toBeNull();
-    expect(surface.ledCounter!.positions.length).toBeGreaterThan(8);
+    expect(surface.ledCounters.length).toBeGreaterThan(0);
+    expect(corner.ledCounters.length).toBeGreaterThan(0);
+    expect(surface.ledCounters[0].positions.length).toBeGreaterThan(8);
+    expect(surface.ledCounters[0].peak).toBeCloseTo(28.7 / 60, 3);
+  });
+
+  it("градиент пятна на столешнице идёт от стены к передней кромке", () => {
+    const data = buildThreeKitchen(
+      kitchen([
+        makeKitchenModule("base", { id: "b1", width: 60 }),
+        makeKitchenModule("wall", {
+          id: "w1",
+          width: 60,
+          height: 72,
+          depth: 35,
+        }),
+      ]),
+    );
+    const counter = data.ledCounters[0];
+    expect(counter.peak).toBeCloseTo(28.7 / 60, 3);
+    const vertex = (x: number, y: number) => {
+      for (let index = 0; index < counter.positions.length / 3; index += 1) {
+        if (
+          Math.abs(counter.positions[index * 3] - x) < 1e-6 &&
+          Math.abs(counter.positions[index * 3 + 1] - y) < 1e-6
+        ) {
+          return { u: counter.uvs[index * 2], v: counter.uvs[index * 2 + 1] };
+        }
+      }
+      return null;
+    };
+    // v зависит от глубины, а не от положения вдоль прогона.
+    expect(vertex(0, 0)!.v).toBeCloseTo(0, 5);
+    expect(vertex(0, 60)!.v).toBeCloseTo(1, 5);
+    expect(vertex(60, 0)!.v).toBeCloseTo(0, 5);
+    expect(vertex(60, 60)!.v).toBeCloseTo(1, 5);
+  });
+
+  it("пятно не висит над вырезом мойки", () => {
+    const cfg = kitchen([
+      makeKitchenModule("sink", { id: "sk", width: 60 }),
+      makeKitchenModule("wall", {
+        id: "w1",
+        width: 60,
+        height: 72,
+        depth: 35,
+      }),
+    ]);
+    const scene = buildAxonometricScene(cfg);
+    const basin = scene.faces.filter((face) => face.role === "sinkInner");
+    expect(basin.length).toBeGreaterThan(0);
+    const xs = basin.flatMap((face) =>
+      face.modelPoints.map((point) => point.x),
+    );
+    const ys = basin.flatMap((face) =>
+      face.modelPoints.map((point) => point.y),
+    );
+    const opening = {
+      x0: Math.min(...xs),
+      x1: Math.max(...xs),
+      y0: Math.min(...ys),
+      y1: Math.max(...ys),
+    };
+    const data = buildThreeKitchen(cfg);
+    expect(data.ledCounters.length).toBeGreaterThan(0);
+    for (const counter of data.ledCounters) {
+      for (let index = 0; index < counter.indices.length; index += 3) {
+        const a = counter.indices[index];
+        const b = counter.indices[index + 1];
+        const c = counter.indices[index + 2];
+        const cx =
+          (counter.positions[a * 3] +
+            counter.positions[b * 3] +
+            counter.positions[c * 3]) /
+          3;
+        const cy =
+          (counter.positions[a * 3 + 1] +
+            counter.positions[b * 3 + 1] +
+            counter.positions[c * 3 + 1]) /
+          3;
+        const inside =
+          cx > opening.x0 + 0.01 &&
+          cx < opening.x1 - 0.01 &&
+          cy > opening.y0 + 0.01 &&
+          cy < opening.y1 - 0.01;
+        expect(inside).toBe(false);
+      }
+    }
+  });
+
+  it("смежные верхние шкафы дают один линейный источник", () => {
+    const data = buildThreeKitchen(
+      kitchen([
+        makeKitchenModule("base", {
+          id: "b1",
+          width: 120,
+          height: 85,
+          depth: 55.8,
+        }),
+        makeKitchenModule("wall", {
+          id: "w1",
+          width: 60,
+          height: 72,
+          depth: 35,
+        }),
+        makeKitchenModule("wall", {
+          id: "w2",
+          width: 50,
+          height: 72,
+          depth: 35,
+        }),
+      ]),
+    );
+    expect(data.lights).toHaveLength(1);
+    expect(data.lights[0].width).toBeCloseTo(110, 5);
+    expect(data.lights[0].axis).toBe("x");
+    expect(data.lights[0].height).toBeCloseTo(1.2, 5);
+  });
+
+  it("угловой верхний модуль получает светильник на глубине профиля", () => {
+    const base = cornerKitchen();
+    const surface = buildThreeKitchen({
+      ...base,
+      lighting: { ...base.lighting, profile: "surface" },
+    });
+    // Основная нога: прогон углового модуля сливается с соседним шкафом.
+    const main = surface.lights.find((light) => light.id.includes("wc1:main"));
+    expect(main).toBeDefined();
+    expect(main!.axis).toBe("x");
+    expect(main!.y).toBeCloseTo(29.25, 5);
+    // Прогон доходит до угла и сливается с соседним шкафом: 27.9…150.
+    expect(main!.width).toBeCloseTo(122.1, 5);
+    // Сторона B: второй прогон под угловым модулем.
+    const side = surface.lights.find((light) => light.id.includes("wc1:side"));
+    expect(side).toBeDefined();
+    expect(side!.axis).toBe("y");
+    expect(side!.x).toBeCloseTo(29.25, 5);
+
+    const corner = buildThreeKitchen({
+      ...base,
+      lighting: { ...base.lighting, profile: "corner" },
+    });
+    for (const light of corner.lights.filter((item) =>
+      item.id.includes("wc1"),
+    )) {
+      expect(light.profile).toBe("corner");
+      expect(light.axis === "x" ? light.y : light.x).toBeLessThan(2);
+    }
+  });
+
+  it("угловое пятно на столешнице доходит до угла", () => {
+    const data = buildThreeKitchen(cornerKitchen());
+    const hasCorner = data.ledCounters.some((counter) => {
+      for (let index = 0; index < counter.positions.length; index += 3) {
+        if (
+          Math.abs(counter.positions[index]) < 1e-6 &&
+          Math.abs(counter.positions[index + 1]) < 1e-6
+        ) {
+          return true;
+        }
+      }
+      return false;
+    });
+    expect(hasCorner).toBe(true);
   });
 
   it("МДФ Ultra M: дуб Крафт не тонируется цветом", () => {
@@ -423,14 +724,16 @@ describe("Three.js geometry adapter", () => {
     expect(data.ledWash).toBeNull();
   });
 
-  it("3D-стена продлена выше верхнего ряда, чтобы не было обрыва фона", () => {
-    const data = buildThreeKitchen(cornerKitchen());
-    const wall = data.groups.find((group) => group.key === "wall")!;
-    let maxZ = -Infinity;
-    for (let index = 2; index < wall.positions.length; index += 3) {
-      maxZ = Math.max(maxZ, wall.positions[index]);
+  it("линии швов строятся для screen-space маски", () => {
+    const data = buildThreeKitchen(directKitchen());
+    expect(data.gapLines.length).toBeGreaterThan(0);
+    for (const line of data.gapLines) {
+      expect(Number.isFinite(line.a.x + line.a.y + line.a.z)).toBe(true);
+      expect(Number.isFinite(line.b.x + line.b.y + line.b.z)).toBe(true);
     }
-    expect(maxZ).toBeGreaterThan(300);
+    expect(
+      data.materials.find((item) => item.key === "reveal")?.depthWrite,
+    ).toBe(false);
   });
 
   it("не зависит от ориентации и не содержит NaN", () => {
@@ -444,6 +747,50 @@ describe("Three.js geometry adapter", () => {
         expect(group.normals.every((value) => Number.isFinite(value))).toBe(true);
       }
     }
+  });
+
+  it("опоры — матовый белый пластик без металлического блеска", () => {
+    const data = buildThreeKitchen({
+      ...kitchen([
+        makeKitchenModule("base", {
+          id: "b",
+          width: 60,
+          height: 85,
+          depth: 55.8,
+        }),
+      ]),
+      facadeMaterial: "mdf_pvc",
+      facadeFinish: "0101SM",
+      countertop: "quartz",
+    });
+    const support = data.materials.find((item) => item.key === "support")!;
+    expect(support).toBeTruthy();
+    expect(support.color?.toLowerCase()).toBe("#f4f2ee");
+    expect(support.metalness).toBe(0);
+    expect(support.roughness).toBeGreaterThanOrEqual(0.6);
+    expect(support.envMapIntensity ?? 0).toBeLessThanOrEqual(0.4);
+  });
+
+  it("ручки — матовый чёрный без серебристых отражений", () => {
+    const data = buildThreeKitchen({
+      ...kitchen([
+        makeKitchenModule("base", {
+          id: "b",
+          width: 60,
+          height: 85,
+          depth: 55.8,
+        }),
+      ]),
+      facadeMaterial: "mdf_pvc",
+      facadeFinish: "0101SM",
+      countertop: "quartz",
+    });
+    const handle = data.materials.find((item) => item.key === "handle")!;
+    expect(handle).toBeTruthy();
+    expect(handle.metalness).toBe(0);
+    expect(handle.roughness).toBeGreaterThanOrEqual(0.8);
+    expect(handle.envMapIntensity ?? 0).toBeLessThanOrEqual(0.05);
+    expect(handle.emissiveIntensity ?? 0).toBeGreaterThan(0);
   });
 
   it("фототекстуры не тонируются hex-цветом: база белая", () => {
@@ -561,6 +908,29 @@ describe("Three.js geometry adapter", () => {
     expect(data.modules[0].boxes[0].y1).toBeCloseTo(55.8 + thickness, 5);
   });
 
+  it("3D: ручка прижата тыльной плоскостью к фасаду, а не висит перед ним", () => {
+    const config = {
+      ...kitchen([
+        makeKitchenModule("base", { id: "b", width: 60, height: 85, depth: 55.8 }),
+      ]),
+      handle: "bar" as const,
+    };
+    const data = buildThreeKitchen(config);
+    const thickness = config.facadeThickness / 10;
+    const handle = data.groups.find((group) => group.key === "handle")!;
+    expect(handle).toBeDefined();
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let index = 1; index < handle.positions.length; index += 3) {
+      minY = Math.min(minY, handle.positions[index]);
+      maxY = Math.max(maxY, handle.positions[index]);
+    }
+    const front = 55.8 + thickness;
+    // Тыл утоплен на 0,2 мм в фасад, лицо выступает на 1,3 см.
+    expect(minY).toBeCloseTo(front - 0.02, 5);
+    expect(maxY).toBeCloseTo(front + 1.3, 5);
+  });
+
   it("3D: кромка корпуса — в цвет корпуса, а не фасада", () => {
     const data = buildThreeKitchen({
       ...cornerKitchen(),
@@ -642,15 +1012,92 @@ describe("Three.js geometry adapter", () => {
     expect(plinth.mapUrl).toBe(
       "/textures/materials/lamplit-3025pr.jpg",
     );
-    expect(handle.color).toBe("#1c1b19");
-    expect(handle.metalness).toBeGreaterThan(0.5);
+    expect(handle.color).toBe("#050505");
+    expect(handle.metalness).toBe(0);
   });
 
-  it("пол — лицевая плоскость, стены двусторонние", () => {
+  it("комната: пол ограничен стенами, высота не ниже 260", () => {
+    const data = buildThreeKitchen({
+      ...kitchen([
+        makeKitchenModule("base", {
+          id: "b",
+          width: 60,
+          height: 85,
+          depth: 55.8,
+        }),
+      ]),
+      facadeMaterial: "mdf_pvc",
+      facadeFinish: "0101SM",
+      countertop: "quartz",
+    });
+    expect(data.room.half).toBeGreaterThanOrEqual(280);
+    expect(data.room.half).toBeLessThanOrEqual(480);
+    expect(data.room.height).toBeGreaterThanOrEqual(260);
+    expect(data.floorSize).toBeGreaterThanOrEqual(data.room.half * 2);
+  });
+
+  it("комната содержит кухню при любой ориентации", () => {
+    for (const orientation of [0, 90, 180, 270] as const) {
+      const data = buildThreeKitchen(cornerKitchen(orientation));
+      const { sizeX, sizeZ, wallX, wallZ } = data.room;
+      const c = data.bounds.center;
+      const wallWorldX = 2 * c.x - wallX;
+      const dirX = Math.sign(c.x - wallWorldX) || -1;
+      const sideInner = wallWorldX - dirX * 0.4;
+      const opposite = sideInner + dirX * sizeX;
+      const x0 = Math.min(sideInner, opposite);
+      const x1 = Math.max(sideInner, opposite);
+      const dirZ = Math.sign(-c.y - wallZ) || -1;
+      const backInner = wallZ - dirZ * 0.4;
+      const front = backInner + dirZ * sizeZ;
+      const z0 = Math.min(backInner, front);
+      const z1 = Math.max(backInner, front);
+      expect(x0).toBeLessThanOrEqual(2 * c.x - data.bounds.max.x + 1e-6);
+      expect(x1).toBeGreaterThanOrEqual(2 * c.x - data.bounds.min.x - 1e-6);
+      expect(z0).toBeLessThanOrEqual(-data.bounds.max.y + 1e-6);
+      expect(z1).toBeGreaterThanOrEqual(-data.bounds.min.y - 1e-6);
+    }
+  });
+
+  it("длинная угловая кухня целиком помещается в комнату", () => {
+    const longKitchen = kitchen([
+      makeKitchenModule("corner", { id: "c1", width: 90, depth: 55.8 }),
+      makeKitchenModule("base", { id: "m1", width: 60, height: 85, depth: 55.8 }),
+      makeKitchenModule("base", { id: "m2", width: 60, height: 85, depth: 55.8 }),
+      makeKitchenModule("base", { id: "m3", width: 60, height: 85, depth: 55.8 }),
+      makeKitchenModule("base", { id: "m4", width: 60, height: 85, depth: 55.8 }),
+      makeKitchenModule("base", { id: "s1", width: 60, height: 85, depth: 55.8, row: "side" }),
+      makeKitchenModule("base", { id: "s2", width: 60, height: 85, depth: 55.8, row: "side" }),
+    ]);
+    const data = buildThreeKitchen(longKitchen);
+    const c = data.bounds.center;
+    const { wallX, wallZ, sizeX, sizeZ } = data.room;
+    const wallWorldX = 2 * c.x - wallX;
+    const dirX = Math.sign(c.x - wallWorldX) || -1;
+    const sideInner = wallWorldX - dirX * 0.4;
+    const x0 = Math.min(sideInner, sideInner + dirX * sizeX);
+    const x1 = Math.max(sideInner, sideInner + dirX * sizeX);
+    const dirZ = Math.sign(-c.y - wallZ) || -1;
+    const backInner = wallZ - dirZ * 0.4;
+    const z0 = Math.min(backInner, backInner + dirZ * sizeZ);
+    const z1 = Math.max(backInner, backInner + dirZ * sizeZ);
+    expect(x0).toBeLessThanOrEqual(2 * c.x - data.bounds.max.x + 1e-6);
+    expect(x1).toBeGreaterThanOrEqual(2 * c.x - data.bounds.min.x - 1e-6);
+    expect(z0).toBeLessThanOrEqual(-data.bounds.max.y + 1e-6);
+    expect(z1).toBeGreaterThanOrEqual(-data.bounds.min.y - 1e-6);
+  });
+
+  it("угловая кухня встаёт в угол комнаты, прямая — по центру", () => {
+    const cornerData = buildThreeKitchen(cornerKitchen());
+    expect(cornerData.room.corner).toBe(true);
+    const directData = buildThreeKitchen(directKitchen());
+    expect(directData.room.corner).toBe(false);
+  });
+
+  it("пол — лицевая плоскость, отдельной L-стены больше нет", () => {
     const data = buildThreeKitchen(cornerKitchen());
     const floor = data.materials.find((item) => item.key === "floor")!;
-    const wall = data.materials.find((item) => item.key === "wall")!;
     expect(floor.side).toBe("front");
-    expect(wall.side).toBeUndefined();
+    expect(data.groups.some((group) => group.key === "wall")).toBe(false);
   });
 });

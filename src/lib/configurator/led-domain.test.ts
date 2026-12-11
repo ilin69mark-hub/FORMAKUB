@@ -100,7 +100,9 @@ function panelMarkup(config: KitchenConfig): string {
 }
 
 function lightingSwitchTag(markup: string): string {
-  const label = 'aria-label="Подсветка верхнего ряда"';
+  // Переключатель подсветки один — строка «Подсветка» внутри секции
+  // «Подсветка верхнего ряда» (отдельная кнопка питания убрана из панели).
+  const label = 'aria-label="Подсветка"';
   const labelAt = markup.indexOf(label);
   expect(labelAt, "переключатель подсветки не найден в разметке").toBeGreaterThanOrEqual(0);
   const start = markup.lastIndexOf("<button", labelAt);
@@ -256,8 +258,8 @@ describe("LED: UI-доступность (разметка панели вари
     // Подсказка интерфейса о необходимости добавить верхние модули.
     expect(markup).toContain("Чтобы включить подсветку, добавьте верхние модули.");
     // Органы управления подсветкой недоступны без верхних модулей.
-    expect(markup).not.toContain("Выключить подсветку");
     expect(markup).not.toContain("Напряжение");
+    expect(markup).not.toContain("Цветовая температура");
   });
 
   it("R3/R7: с верхними модулями переключатель доступен и выключен по умолчанию", () => {
@@ -265,15 +267,17 @@ describe("LED: UI-доступность (разметка панели вари
     const tag = lightingSwitchTag(markup);
     expect(tag).not.toMatch(/\sdisabled(\s|=|\/|>)/);
     expect(tag).toContain('aria-checked="false"');
-    expect(markup).not.toContain("Выключить подсветку");
+    expect(markup).not.toContain("Напряжение");
   });
 
   it("R4: включённая подсветка показывает состояние и органы управления", () => {
     const markup = panelMarkup(kitchenWithUpper(true, true));
     const tag = lightingSwitchTag(markup);
     expect(tag).toContain('aria-checked="true"');
-    expect(markup).toContain("Выключить подсветку");
-    expect(markup).toContain("Включено");
+    // Сводка «Включено · …» из панели убрана по требованию владельца:
+    // состояние показывает сам переключатель.
+    expect(markup).not.toContain("Включено ·");
     expect(markup).toContain("Напряжение");
+    expect(markup).toContain("Цветовая температура");
   });
 });

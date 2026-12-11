@@ -410,6 +410,101 @@ describe("sinkLayout geometry", () => {
     expect(comms[comms.length - 1].x).toBeGreaterThan(partition.x);
   });
 
+  it("3 фасада, мойка слева: полки у края зоны получают авто-перегородку", () => {
+    const withShelves = sinkModule({
+      width: 120,
+      sinkFacades: 3,
+      sinkPosition: "left",
+      sinkOffset: 50,
+      sinkWidth: 500,
+      sinkStorage: [{ shelves: 2, drawers: 0 }],
+    });
+    const layout = sinkLayout(withShelves);
+    expect(layout.partitions.filter((item) => item.structural)).toHaveLength(1);
+    // Секция с полками между зоной и конструктивной перегородкой: слева —
+    // авто-перегородка у края зоны, справа — конструктивная.
+    expect(layout.partitions.filter((item) => !item.structural)).toHaveLength(1);
+    const shelfSection = layout.sections.find((section) => section.shelves > 0);
+    expect(shelfSection).toBeTruthy();
+    const leftCut = layout.sectionCuts.some(
+      (cut) => Math.abs(cut.x + cut.width - shelfSection!.x) < 0.001,
+    );
+    const rightCut = layout.sectionCuts.some(
+      (cut) => Math.abs(cut.x - (shelfSection!.x + shelfSection!.width)) < 0.001,
+    );
+    expect(leftCut).toBe(true);
+    expect(rightCut).toBe(true);
+    // Без полок авто-перегородка исчезает, остаётся только конструктивная.
+    const cleared = sinkLayout({ ...withShelves, sinkStorage: [] });
+    expect(cleared.partitions).toHaveLength(1);
+    expect(cleared.partitionCount).toBe(1);
+    expect(cleared.sectionCuts).toHaveLength(1);
+  });
+
+  it("3 фасада, мойка по центру: полки дают по перегородке у каждого края зоны", () => {
+    const layout = sinkLayout(
+      sinkModule({
+        width: 120,
+        sinkFacades: 3,
+        sinkStorage: [
+          { shelves: 1, drawers: 0 },
+          { shelves: 1, drawers: 0 },
+        ],
+      }),
+    );
+    expect(layout.partitions).toHaveLength(2);
+    expect(layout.partitions.every((item) => item.structural === false)).toBe(
+      true,
+    );
+    for (const section of layout.sections) {
+      if (section.comms || section.shelves <= 0) continue;
+      // Опора с обеих сторон: боковина корпуса или перегородка.
+      const leftSupported =
+        section.x <= SINK_RULES.sidePanel + 0.001 ||
+        layout.sectionCuts.some(
+          (cut) => Math.abs(cut.x + cut.width - section.x) < 0.001,
+        );
+      const rightSupported =
+        section.x + section.width >= 120 - SINK_RULES.sidePanel - 0.001 ||
+        layout.sectionCuts.some(
+          (cut) => Math.abs(cut.x - (section.x + section.width)) < 0.001,
+        );
+      expect(leftSupported).toBe(true);
+      expect(rightSupported).toBe(true);
+    }
+  });
+
+  it("3 фасада: полки запрещены, если перегородке у зоны не хватает места", () => {
+    // Чаша 850 мм по центру: секции по ~10,9 см — полки по ширине допустимы,
+    // но перегородка (1,6 см) + минимум 10 см в секцию не помещаются.
+    const fixture = sinkModule({
+      width: 120,
+      sinkFacades: 3,
+      sinkWidth: 850,
+      sinkStorage: [
+        { shelves: 1, drawers: 0 },
+        { shelves: 1, drawers: 0 },
+      ],
+    });
+    const layout = sinkLayout(fixture, undefined, SINK_ROW_EDGE_BOTH);
+    expect(layout.supportConflict).toBe(true);
+    expect(layout.partitions).toHaveLength(0);
+    expect(sinkPartitionConflicts(fixture, SINK_ROW_EDGE_BOTH)).toBe(true);
+    const issues = validateConfig(configWithEdgeSink(fixture));
+    expect(
+      issues.some(
+        (issue) =>
+          issue.severity === "error" && issue.path.includes("sinkStorage"),
+      ),
+    ).toBe(true);
+    // Нормализация снимает наполнение: опору поставить некуда.
+    expect(
+      normalizeSinkModule(fixture, SINK_ROW_EDGE_BOTH).sinkStorage?.every(
+        (fill) => fill.shelves === 0 && fill.drawers === 0,
+      ),
+    ).toBe(true);
+  });
+
   it("1200 мм: 3 фасада, sinkStorage применяется к свободным секциям", () => {
     const layout = sinkLayout(
       sinkModule({
@@ -422,9 +517,11 @@ describe("sinkLayout geometry", () => {
       }),
     );
     expect(layout.facades).toBe(3);
-    // Мойка по центру: перегородок нет, секции режет зона мойки — 3 секции.
-    expect(layout.partitionCount).toBe(0);
-    expect(layout.sections).toHaveLength(3);
+    // Мойка по центру: конструктивной перегородки нет, но полки в обеих
+    // секциях получают авто-перегородку у своего края зоны — 2 шт.
+    expect(layout.partitionCount).toBe(2);
+    // Секции: хранение | остаток у зоны | коммуникации | остаток | хранение.
+    expect(layout.sections).toHaveLength(5);
     const free = layout.sections.filter((section) => !section.comms);
     expect(free).toHaveLength(2);
     // sinkStorage индексируется по порядку свободных секций слева направо.
@@ -496,6 +593,56 @@ describe("sinkLayout geometry", () => {
     expect(shelves!.x).toBeLessThan(26);
   });
 
+  it("бутылочница не растягивает зону мойки для отрисовки", () => {
+    const base = sinkModule({
+      width: 120,
+      sinkPosition: "left",
+      sinkOffset: 310,
+      sinkWidth: 500,
+      sinkDepth: 400,
+    });
+    const withBottle = sinkLayout({
+      ...base,
+      sinkStorage: [
+        { shelves: 0, drawers: 0 },
+        { shelves: 0, drawers: 0, bottle: 30 },
+      ],
+    });
+    const without = sinkLayout(base);
+    // Зона для чаши/контура — монтажная зона мойки, одинаковая с бутылочницей
+    // и без неё.
+    expect(withBottle.zoneLeftCm).toBeCloseTo(without.zoneLeftCm, 5);
+    expect(withBottle.zoneRightCm).toBeCloseTo(without.zoneRightCm, 5);
+    // Остаток секции за границей бутылочницы помечен comms (не
+    // редактируется) и выходит за зону — его нельзя включать в отрисовку.
+    const commsRight = Math.max(
+      ...withBottle.sections
+        .filter((section) => section.comms)
+        .map((section) => section.x + section.width),
+    );
+    expect(commsRight).toBeGreaterThan(withBottle.zoneRightCm + 1);
+  });
+
+  it("3 фасада: бутылочница в секции 2 не растягивает зону коммуникаций", () => {
+    const base = sinkModule({
+      width: 120,
+      sinkFacades: 3,
+      sinkWidth: 400,
+      sinkDepth: 400,
+    });
+    const withBottle = sinkLayout({
+      ...base,
+      sinkStorage: [
+        { shelves: 0, drawers: 0 },
+        { shelves: 0, drawers: 0, bottle: 30 },
+      ],
+    });
+    const without = sinkLayout(base);
+    expect(withBottle.zoneLeftCm).toBeCloseTo(without.zoneLeftCm, 5);
+    expect(withBottle.zoneRightCm).toBeCloseTo(without.zoneRightCm, 5);
+    expect(withBottle.sections.some((section) => section.comms)).toBe(true);
+  });
+
   it("intermediate widths recalculate without overlaps", () => {
     for (const width of [40, 45, 55, 65, 70, 75, 85, 95, 105, 110, 115]) {
       const layout = sinkLayout(sinkModule({ width }));
@@ -530,7 +677,7 @@ describe("partition conflicts (ТЗ п.8)", () => {
         issue.message.includes("В этом месте невозможно установить перегородку"),
     );
     expect(conflict?.message).toBe(
-      "В этом месте невозможно установить перегородку — она пересекается с мойкой или её монтажной зоной. Полки и ящики не устанавливаются.",
+      "В этом месте невозможно установить перегородку — не хватает места или она пересекается с мойкой (её монтажной зоной). Полки и ящики не устанавливаются.",
     );
   });
 
@@ -788,7 +935,8 @@ describe("acceptance configurations", () => {
     expect(errorMessages(issues)).toHaveLength(0);
     const layout = sinkLayout(config.modules.find((m) => m.type === "sink")!);
     expect(layout.facades).toBe(3);
-    expect(layout.partitionCount).toBe(0);
+    // Полки в обеих секциях → по авто-перегородке у каждого края зоны.
+    expect(layout.partitionCount).toBe(2);
     const free = layout.sections.filter((section) => !section.comms);
     expect(free).toHaveLength(2);
     expect(free[0].shelves).toBe(1);
@@ -1323,6 +1471,63 @@ describe("row margins (боковые отступы по краю ряда)", (
     );
     expect(custom.sinkWidth).toBe(450);
     expect(custom.sinkDepth).toBe(400);
+  });
+
+  it("normalizeSinkModule — 3 фасада при ширине < 100 см пересчитываются в 2", () => {
+    const wide = sinkModule({ width: 100, sinkFacades: 3 });
+    expect(sinkFacadeCount(wide)).toBe(3);
+
+    const narrowed = normalizeSinkModule({ ...wide, width: 90 }, SINK_ROW_EDGE_BOTH);
+    expect(narrowed.sinkFacades).toBe(2);
+    expect(sinkFacadeCount(narrowed)).toBe(2);
+    // Идемпотентность: повторная нормализация результат не меняет.
+    expect(normalizeSinkModule(narrowed, SINK_ROW_EDGE_BOTH).sinkFacades).toBe(2);
+  });
+
+  it("сужение до 90 см с бутылочницей: 2 фасада и нет ошибки «доступна от 100 см»", () => {
+    // Регресс: раньше сохранённое sinkFacades: 3 при ширине 90 см давало
+    // error «Конструкция с тремя фасадами доступна от 100 см», из-за чего
+    // весь модуль (включая бутылочницу) подсвечивался красным, хотя
+    // фактически фасадов уже два.
+    const raw = sinkModule({
+      id: "m-sink-narrow",
+      width: 90,
+      sinkFacades: 3,
+      sinkPosition: "left",
+      sinkOffset: 0,
+      sinkWidth: 600,
+      sinkDepth: 400,
+      sinkStorage: [{ shelves: 0, drawers: 0, bottle: 15 }],
+    });
+    const config = configWithEdgeSink(raw);
+    expect(
+      errorMessages(validateConfig(config)).some((message) =>
+        message.includes("тремя фасадами"),
+      ),
+    ).toBe(true);
+
+    const row = sinkRowContext(config.modules, raw.id);
+    const normalized = normalizeSinkModule(raw, row);
+    expect(normalized.sinkFacades).toBe(2);
+    const fixed: KitchenConfig = {
+      ...config,
+      modules: config.modules.map((module) =>
+        module.id === raw.id ? normalized : module,
+      ),
+    };
+    expect(
+      errorMessages(validateConfig(fixed)).some((message) =>
+        message.includes("тремя фасадами"),
+      ),
+    ).toBe(false);
+    // Бутылочница остаётся выбранной и без конфликта зоны мойки.
+    const sinkLayoutFixed = sinkLayout(normalized, undefined, row);
+    expect(sinkLayoutFixed.bottleConflict).toBe(false);
+    expect(
+      sinkLayoutFixed.sections.some(
+        (section) => !section.comms && section.bottle === 15,
+      ),
+    ).toBe(true);
   });
 });
 

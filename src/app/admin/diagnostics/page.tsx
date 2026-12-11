@@ -33,6 +33,12 @@ export const dynamic = "force-dynamic";
 
 const EFFECT_KEYS = ["price", "geometry", "validation", "visualization"] as const;
 
+const SEVERITY_LABELS: Record<DiagnosticSeverity, string> = {
+  error: "ошибка",
+  warning: "предупреждение",
+  info: "информация",
+};
+
 const SEVERITY_STYLE: Record<DiagnosticSeverity, string> = {
   error: "border-red-700/20 bg-red-600/10 text-red-900",
   warning: "border-amber-700/25 bg-amber-500/12 text-amber-950",
@@ -44,7 +50,7 @@ function SeverityBadge({ severity }: { severity: DiagnosticSeverity }) {
     <span
       className={`inline-flex rounded-full border px-2.5 py-1 text-[0.6rem] font-bold uppercase tracking-[0.08em] ${SEVERITY_STYLE[severity]}`}
     >
-      {severity}
+      {SEVERITY_LABELS[severity]}
     </span>
   );
 }
@@ -241,9 +247,9 @@ export default async function AdminDiagnosticsPage() {
   return (
     <>
       <div className="mb-6 max-w-3xl">
-        <p className="eyebrow">10 / Calculation Admin</p>
+        <p className="eyebrow">Диагностика</p>
         <h1 className="font-display mt-3 text-3xl leading-tight text-ink sm:text-4xl">
-          {ADMIN_SECTIONS[10].title}
+          {ADMIN_SECTIONS.find((s) => s.id === "diagnostics")?.title}
         </h1>
         <p className="body-copy mt-3">
           Отчёт из фактического сервиса диагностики CA-T-206: целостность
@@ -253,9 +259,9 @@ export default async function AdminDiagnosticsPage() {
       </div>
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <span className="chip chip-copper">Real data</span>
-        <span className="chip">diagnoseGraph · CA-T-206</span>
-        <span className="chip">read-only</span>
+        <span className="chip chip-copper">Реальные данные</span>
+        <span className="chip">диагностика графа · CA-T-206</span>
+        <span className="chip">только чтение</span>
         {graph ? (
           <span className="chip">generatedAt: {graph.generatedAt}</span>
         ) : null}
@@ -305,12 +311,12 @@ export default async function AdminDiagnosticsPage() {
             <SummaryCard
               label="Проблемы"
               value={`${summary.errors} / ${summary.warnings}`}
-              hint="errors / warnings"
+              hint="ошибки / предупреждения"
             />
             <SummaryCard
               label="Информационные"
               value={summary.infos}
-              hint="excluded, PARTIAL, архивные источники"
+              hint="исключённые, PARTIAL, архивные источники"
             />
           </div>
 
@@ -396,7 +402,7 @@ export default async function AdminDiagnosticsPage() {
                     value={graph.coverage.formulas.confirmed}
                   />
                   <CountRow
-                    label="PARTIAL"
+                    label="Частичное подтверждение (PARTIAL)"
                     value={graph.coverage.formulas.partial}
                   />
                   <CountRow
@@ -452,21 +458,21 @@ export default async function AdminDiagnosticsPage() {
                   hint="из существующего AdminParameter-сервиса (CA-T-203)"
                 >
                   <ParameterList
-                    title="dead"
+                    title="мёртвые (dead)"
                     items={dead.map((item) => ({
                       id: item.id,
                       label: `${item.group}/${item.scope}`,
                     }))}
-                    emptyText="Нет параметров со статусом dead."
+                    emptyText="Нет параметров со статусом dead (мёртвые)."
                   />
                   <div className="mt-4">
                     <ParameterList
-                      title="preliminary"
+                      title="предварительные (preliminary)"
                       items={preliminary.map((item) => ({
                         id: item.id,
                         label: `${item.group}/${item.scope}`,
                       }))}
-                      emptyText="Нет параметров со статусом preliminary."
+                      emptyText="Нет параметров со статусом preliminary (предварительные)."
                     />
                   </div>
                 </SectionCard>
@@ -496,7 +502,7 @@ export default async function AdminDiagnosticsPage() {
                   detail="не считаются подтверждёнными"
                 />
                 <CountRow
-                  label="Preliminary-нормы Managed Rules"
+                  label="Предварительные нормы Managed Rules"
                   value={dataBoard?.rows.filter((row) => row.kind === "rule" && row.state === "preliminary").length ?? 0}
                   detail="не публикуются до подтверждения"
                 />

@@ -193,7 +193,7 @@ export function ConfirmPublish({
 
             <div className="mt-5">
               <h3 className="text-[0.7rem] font-bold uppercase tracking-[0.14em] text-ink/52">
-                Diff опубликованная ↔ draft
+                Сравнение: опубликованная ↔ черновик
               </h3>
               <div className="mt-2 max-h-56 overflow-auto rounded-2xl border border-ink/10 bg-white/35">
                 <table className="w-full min-w-[34rem] text-left text-[0.72rem]">
@@ -263,7 +263,7 @@ export function ConfirmPublish({
                 }`}
               >
                 <p className="font-semibold">
-                  Валидация: {validation.passed ? "passed" : "failed"}
+                  Валидация: {validation.passed ? "пройдена" : "не пройдена"}
                 </p>
                 {validation.issues.length > 0 ? (
                   <ul className="mt-1 space-y-1">

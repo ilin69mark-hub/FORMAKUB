@@ -183,7 +183,7 @@ export async function PresetSection({ searchParams }: Props) {
       </nav>
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <span className="chip chip-copper">Real data</span>
+        <span className="chip chip-copper">Реальные данные</span>
         <span className="chip">ModulePreset · CA-T-205</span>
         {!loadError ? (
           <span className="chip">

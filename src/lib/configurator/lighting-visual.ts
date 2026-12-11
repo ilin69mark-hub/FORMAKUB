@@ -115,6 +115,97 @@ const PROFILE_SPECS: Record<KitchenLightingConfig["profile"], ProfileSpec> = {
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
 
+/**
+ * 3D-параметры светильника. Отдельно от `LedVisual`: 2D-фасад и расчёт
+ * остаются на прежних значениях, а объёмный профиль получает реальное
+ * сечение, глубину монтажа и площадь для RectAreaLight.
+ */
+export interface LedProfile3d {
+  /** Положение профиля от стены: доля глубины шкафа. */
+  mountFactor: number;
+  /** Габарит корпуса профиля по глубине, см. */
+  widthCm: number;
+  /** Габарит корпуса профиля по высоте, см. */
+  heightCm: number;
+  /** Ширина светящегося диффузора, см. */
+  diffuserWidthCm: number;
+  /** Глубина передней фаски накладного профиля, см. */
+  chamferCm: number;
+  /** Смещение центра диффузора от точки монтажа по глубине, см. */
+  diffuserOffsetD: number;
+  /** Смещение центра диффузора от дна шкафа по высоте, см. */
+  diffuserOffsetZ: number;
+  /** Смещение цели света от профиля по глубине, см (к стене — минус). */
+  targetDepthOffsetCm: number;
+  /** Смещение цели света от профиля по высоте, см (вниз — минус). */
+  targetHeightOffsetCm: number;
+  /** Базовая интенсивность RectAreaLight (ниты), умножается на мощность. */
+  areaLightIntensity: number;
+}
+
+const PROFILE_3D_SPECS: Record<
+  KitchenLightingConfig["profile"],
+  Omit<LedProfile3d, "areaLightIntensity"> & { intensityBase: number }
+> = {
+  surface: {
+    mountFactor: 0.82,
+    widthCm: 1.6,
+    heightCm: 1.1,
+    diffuserWidthCm: 1.2,
+    chamferCm: 0.4,
+    diffuserOffsetD: 0.55,
+    diffuserOffsetZ: -0.9,
+    targetDepthOffsetCm: -18,
+    targetHeightOffsetCm: 0,
+    intensityBase: 18,
+  },
+  recessed: {
+    mountFactor: 0.82,
+    widthCm: 1.7,
+    heightCm: 0.1,
+    diffuserWidthCm: 1.2,
+    chamferCm: 0,
+    diffuserOffsetD: 0,
+    diffuserOffsetZ: -0.03,
+    targetDepthOffsetCm: 0,
+    targetHeightOffsetCm: -5,
+    intensityBase: 22,
+  },
+  corner: {
+    mountFactor: 0.03,
+    widthCm: 1.2,
+    heightCm: 1.2,
+    diffuserWidthCm: 1.2,
+    chamferCm: 0,
+    diffuserOffsetD: 0.6,
+    diffuserOffsetZ: -0.6,
+    targetDepthOffsetCm: -100,
+    targetHeightOffsetCm: 0,
+    intensityBase: 16,
+  },
+};
+
+export function ledProfile3d(
+  lighting?: KitchenLightingConfig,
+): LedProfile3d {
+  const value = lighting ?? DEFAULT_LIGHTING;
+  const powerFactor = clamp(value.powerPerMeter / 9.6, 0.5, 2);
+  const spec =
+    PROFILE_3D_SPECS[value.profile] ?? PROFILE_3D_SPECS.surface;
+  return {
+    mountFactor: spec.mountFactor,
+    widthCm: spec.widthCm,
+    heightCm: spec.heightCm,
+    diffuserWidthCm: spec.diffuserWidthCm,
+    chamferCm: spec.chamferCm,
+    diffuserOffsetD: spec.diffuserOffsetD,
+    diffuserOffsetZ: spec.diffuserOffsetZ,
+    targetDepthOffsetCm: spec.targetDepthOffsetCm,
+    targetHeightOffsetCm: spec.targetHeightOffsetCm,
+    areaLightIntensity: spec.intensityBase * powerFactor,
+  };
+}
+
 export function ledVisual(
   lighting: KitchenLightingConfig | undefined,
 ): LedVisual {

@@ -316,7 +316,7 @@ export async function CatalogSection({ route, kinds, searchParams }: Props) {
       </nav>
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <span className="chip chip-copper">Real data</span>
+        <span className="chip chip-copper">Реальные данные</span>
         <span className="chip">CatalogItem · CA-T-204</span>
         {!loadError ? (
           <span className="chip">

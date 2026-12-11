@@ -27,7 +27,23 @@ describe("lighting plan", () => {
     expect(plan.connectors).toBe(1 + plan.runs);
   });
 
-  it("excludes sections blocked by tall cabinets", () => {
+  it("встроенная вытяжка прерывает ленту", () => {
+    const config = withModules([
+      makeKitchenModule("base", { id: "b", width: 180 }),
+      makeKitchenModule("wall", { id: "w1", width: 60 }),
+      makeKitchenModule("wall", { id: "hood", width: 60, builtInHood: true }),
+      makeKitchenModule("wall", { id: "w3", width: 60 }),
+    ]);
+    const plan = computeLighting(config);
+    const segment = (60 - LED_END_MARGIN_CM * 2) / 100;
+    expect(plan.lengthM).toBeCloseTo(segment * 2, 3);
+    expect(plan.segments).toBe(2);
+    expect(plan.excludedM).toBeCloseTo(0.6, 3);
+  });
+
+  it("верхний шкаф не пересекает пенал и встаёт справа от него", () => {
+    // Пенал 60 см стоит первым: верхний шкаф 120 см раскладывается после него
+    // (kitchenLayout), поэтому перекрытых участков для ленты нет.
     const config = withModules([
       makeKitchenModule("tall", { id: "t", width: 60, height: 220 }),
       makeKitchenModule("base", { id: "b", width: 60 }),
@@ -35,10 +51,42 @@ describe("lighting plan", () => {
     ]);
     const plan = computeLighting(config);
 
-    expect(plan.excludedM).toBeGreaterThan(0);
-    // Без пенала под шкафом было бы 1.16 м.
-    expect(plan.lengthM).toBeLessThan(1.16);
-    expect(plan.notes.some((note) => note.includes("недоступные"))).toBe(true);
+    expect(plan.excludedM).toBe(0);
+    expect(plan.lengthM).toBeCloseTo((120 - LED_END_MARGIN_CM * 2) / 100, 3);
+  });
+
+  it("учитывает обе кромки верхнего угла и верхний ряд стороны B", () => {
+    const config = withModules([
+      makeKitchenModule("corner", {
+        id: "c",
+        width: 90,
+        height: 85,
+        depth: 55.8,
+        cornerSide: 130,
+      }),
+      makeKitchenModule("base", { id: "b", width: 60, height: 85, depth: 55.8 }),
+      makeKitchenModule("wallCorner", {
+        id: "wc",
+        width: 90,
+        height: 72,
+        depth: 35,
+        cornerSide: 110,
+      }),
+      makeKitchenModule("wall", { id: "w", width: 60, height: 72, depth: 35 }),
+      makeKitchenModule("wall", {
+        id: "ws",
+        width: 50,
+        height: 72,
+        depth: 35,
+        row: "side",
+      }),
+    ]);
+    const plan = computeLighting(config);
+    // Видимые кромки угла: A−ts = 90−35 = 55, B−tm = 110−35 = 75.
+    const expected =
+      (55 + 75 + 60 + 50 - LED_END_MARGIN_CM * 2 * 4) / 100;
+    expect(plan.lengthM).toBeCloseTo(expected, 3);
+    expect(plan.segments).toBe(4);
   });
 
   it("computes power, psu with 20–25% reserve and current", () => {

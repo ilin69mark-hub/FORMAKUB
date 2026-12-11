@@ -15,6 +15,7 @@ export const SITE = {
 } as const;
 
 export const NAV_LINKS = [
+  { label: "Магазин", href: "/shop" },
   { label: "Кухни", href: "/#categories" },
   { label: "Шкафы", href: "/#categories" },
   { label: "Конфигуратор", href: "/configurator/kitchen" },

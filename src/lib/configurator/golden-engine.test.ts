@@ -93,7 +93,7 @@ describe("CA-T-306D Phase 3A: Engine → CalculationBreakdown → Adapter", () =
     if (!resolved.ok) throw new Error(JSON.stringify(resolved.issues));
 
     const breakdown = calculateBreakdown(config, resolved.value.request.inputs);
-    expect(breakdown.optionsCost).toBe(49821);
+    expect(breakdown.optionsCost).toBe(50241);
     const options = breakdown.lines.find((line) => line.id === "kitchen.options");
     expect(options && "shelves" in options ? options.shelves : undefined).toBe(7);
   });

@@ -18,6 +18,8 @@ function deniedAction(permission: AdminPermission): AuditAction {
       return "pricing.publish";
     case "recalc.run":
       return "recalc.run";
+    case "notification.write":
+      return "notification.send";
   }
 }
 
@@ -134,7 +136,7 @@ export function mutationErrorResponse(error: unknown): NextResponse {
     error instanceof Error ? error.message : "Не удалось выполнить операцию.";
   const status = /не найден|not found/i.test(message)
     ? 404
-    : /конфликт|conflict|уже|повтор|статус|version|используется|опубликован/i.test(
+    : /конфликт|conflict|уже|повтор|статус|version|используется|опубликован|ссылаются|ссылк/i.test(
           message,
         )
       ? 409

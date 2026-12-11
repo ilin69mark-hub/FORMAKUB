@@ -231,6 +231,8 @@ export const pricingVersionSchema = z
     publishedSeq: z.number().int().positive().optional(),
     disclaimer: z.string().optional(),
     notes: z.string().optional(),
+    /** Человеческий комментарий к версии (что изменили и зачем). */
+    comment: z.string().max(500).optional(),
     createdAt: timestampSchema,
     createdBy: nonEmptySchema,
     publishedAt: timestampSchema.optional(),

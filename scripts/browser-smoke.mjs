@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 const base = process.env.SMOKE_BASE_URL || "http://localhost:3010";
 const chromePort = process.env.CHROME_PORT || "9222";
 const onlyNoPrice = process.env.SMOKE_ONLY_NO_PRICE === "1";
+const onlyNav = process.env.SMOKE_ONLY_NAV === "1";
 const KITCHEN_CONFIG = {
   version: 1,
   kind: "kitchen",
@@ -43,6 +44,13 @@ const KITCHEN_CONFIG = {
   supports: { systemId: "standard", maxSpanCm: 60, maxLoadKgPerLeg: 40 },
   sidePanels: 0,
   promoCode: "",
+};
+const NAV_LEAD_CONFIG = {
+  ...KITCHEN_CONFIG,
+  modules: [
+    { id: "m-base-1", type: "base", width: 60, height: 85, depth: 55.8, shelves: 1, drawers: 0 },
+    { id: "m-base-2", type: "base", width: 60, height: 85, depth: 55.8, shelves: 1, drawers: 0 },
+  ],
 };
 const pass = (name) => readFileSync(process.env[name], "utf8");
 const viewerPass = pass("SMOKE_VIEWER_PASS");
@@ -237,6 +245,428 @@ function record(name, ok, detail = "") {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
 }
 
+async function clickSelector(selector) {
+  await waitFor(
+    async () =>
+      Boolean(
+        await evaluate(
+          `Boolean(document.querySelector(${JSON.stringify(selector)}))`,
+        ),
+      ),
+    15000,
+    `selector ${selector}`,
+  );
+  const clicked = await evaluate(`(() => {
+    const element = document.querySelector(${JSON.stringify(selector)});
+    if (!element) return false;
+    element.click();
+    return true;
+  })()`);
+  if (!clicked) throw new Error(`element not found: ${selector}`);
+}
+
+async function clickLinkByText(text, href) {
+  await waitFor(
+    async () =>
+      Boolean(
+        await evaluate(`Boolean([...document.querySelectorAll("a")].find(
+          (element) =>
+            element.getAttribute("href") === ${JSON.stringify(href)} &&
+            element.textContent.includes(${JSON.stringify(text)}),
+        ))`),
+      ),
+    15000,
+    `link ${text} -> ${href}`,
+  );
+  const clicked = await evaluate(`(() => {
+    const link = [...document.querySelectorAll("a")].find(
+      (element) =>
+        element.getAttribute("href") === ${JSON.stringify(href)} &&
+        element.textContent.includes(${JSON.stringify(text)}),
+    );
+    if (!link) return false;
+    link.click();
+    return true;
+  })()`);
+  if (!clicked) throw new Error(`link not found: ${text} -> ${href}`);
+}
+
+async function waitPath(pattern, label) {
+  await waitFor(
+    async () => pattern.test(new URL(await currentUrl()).pathname),
+    15000,
+    label,
+  );
+  return new URL(await currentUrl()).pathname;
+}
+
+async function clickButtonByText(text) {
+  await waitFor(
+    async () =>
+      Boolean(
+        await evaluate(`Boolean([...document.querySelectorAll("button")].find(
+          (button) => button.textContent.includes(${JSON.stringify(text)}) && !button.disabled,
+        ))`),
+      ),
+    15000,
+    `button ${text}`,
+  );
+  const clicked = await evaluate(`(() => {
+    const button = [...document.querySelectorAll("button")].find(
+      (element) => element.textContent.includes(${JSON.stringify(text)}) && !element.disabled,
+    );
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`);
+  if (!clicked) throw new Error(`button not found: ${text}`);
+}
+
+async function setInputValue(selector, value) {
+  const ok = await evaluate(`(() => {
+    const input = document.querySelector(${JSON.stringify(selector)});
+    if (!input) return false;
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      "value",
+    ).set;
+    setter.call(input, ${JSON.stringify(value)});
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  })()`);
+  if (!ok) throw new Error(`input not found: ${selector}`);
+}
+
+/**
+ * Проверка возвратов: каждый переход detail → back должен вернуть на
+ * страницу, с которой был открыт detail, а не в жёстко заданный раздел.
+ */
+async function runNavigationChecks() {
+  await navigate(`${base}/admin/projects`);
+  await clickSelector('a[href^="/admin/projects/"]');
+  const projectPath = await waitPath(
+    /^\/admin\/projects\/[a-z0-9]{8}$/,
+    "project card",
+  );
+  const projectId = projectPath.split("/").pop();
+  record("nav: projects -> project card", true, projectPath);
+
+  await clickLinkByText("← Назад", "/admin/projects");
+  await waitPath(/^\/admin\/projects$/, "project card -> back");
+  record("nav: project card -> back -> projects", true);
+
+  for (const section of ["materials", "works", "facades", "countertop"]) {
+    await navigate(`${base}${projectPath}`);
+    await clickSelector(`a[href="${projectPath}/${section}"]`);
+    await waitPath(new RegExp(`^${projectPath}/${section}$`), section);
+    await clickLinkByText("← Назад в проект", projectPath);
+    await waitPath(new RegExp(`^${projectPath}$`), `back from ${section}`);
+    record(`nav: project -> ${section} -> back -> project`, true);
+  }
+
+  await navigate(`${base}${projectPath}`);
+  await clickSelector(`a[href="/admin/calculations/${projectId}"]`);
+  await waitPath(new RegExp(`^/admin/calculations/${projectId}$`), "inspector");
+  await clickLinkByText("← Назад", "/admin/calculations");
+  await waitPath(new RegExp(`^${projectPath}$`), "back to project from inspector");
+  record("nav: project -> inspector -> back -> project", true);
+
+  const createdLead = await api("POST", "/api/leads", {
+    config: NAV_LEAD_CONFIG,
+    customer: {
+      name: "Smoke Nav",
+      contact: "+79990000000",
+      preferredContact: "phone",
+      consent: true,
+    },
+    source: "smoke",
+    interest: "kitchen",
+    projectId,
+  });
+  record(
+    "nav: lead created for back-check",
+    createdLead.status === 201 && Boolean(createdLead.json?.leadId),
+    String(createdLead.status),
+  );
+  if (createdLead.status === 201 && createdLead.json?.leadId) {
+    const leadPath = `/admin/leads/${createdLead.json.leadId}`;
+    await navigate(`${base}/admin/leads`);
+    await clickSelector(`a[href="${leadPath}"]`);
+    await waitPath(new RegExp(`^${leadPath}$`), "lead card");
+    await clickSelector(`a[href="${projectPath}"]`);
+    await waitPath(new RegExp(`^${projectPath}$`), "project from lead");
+    await waitFor(
+      async () =>
+        Boolean(
+          await evaluate(`[...document.querySelectorAll("input")].some(
+            (input) => input.value === "Smoke Nav",
+          )`),
+        ),
+      15000,
+      "economics customer prefill",
+    );
+    const prefilled = await evaluate(`(() => {
+      const values = [...document.querySelectorAll("input")].map((input) => input.value);
+      return values.includes("Smoke Nav") && values.includes("+79990000000");
+    })()`);
+    record("nav: economics prefilled from lead", prefilled);
+    const aligned = await evaluate(`(() => {
+      const inputs = [...document.querySelectorAll("input")].slice(0, 6);
+      if (inputs.length < 6) return false;
+      const tops = inputs.map((input) => Math.round(input.getBoundingClientRect().top));
+      return (
+        tops[0] === tops[1] &&
+        tops[2] === tops[3] &&
+        tops[4] === tops[5] &&
+        tops[0] < tops[2] &&
+        tops[2] < tops[4]
+      );
+    })()`);
+    record("nav: economics form aligned in 2 columns", aligned);
+    await clickLinkByText("← Назад", "/admin/projects");
+    await waitPath(new RegExp(`^${leadPath}$`), "back to lead card");
+    record("nav: lead -> project -> back -> lead", true);
+    await clickLinkByText("← Назад", "/admin/leads");
+    await waitPath(/^\/admin\/leads$/, "back to leads");
+    record("nav: lead card -> back -> leads", true);
+  }
+
+  await navigate(`${base}/admin/projects`);
+  await clickSelector('a[href^="/admin/calculations/"]');
+  await waitPath(/^\/admin\/calculations\/[a-z0-9]{8}$/, "inspector from projects");
+  await clickLinkByText("← Назад", "/admin/calculations");
+  await waitPath(/^\/admin\/projects$/, "back to projects from inspector");
+  record("nav: projects -> inspector -> back -> projects", true);
+
+  await navigate(`${base}/admin/projects`);
+  await clickSelector('a[href^="/admin/projects/"]');
+  await waitPath(/^\/admin\/projects\/[a-z0-9]{8}$/, "project card for global back");
+  await clickLinkByText("← Назад", "/admin");
+  await waitPath(/^\/admin\/projects$/, "global back");
+  record("nav: project card -> global back -> projects", true);
+
+  await navigate(`${base}/admin/modules`);
+  await clickSelector('a[href^="/admin/modules/"]');
+  await waitPath(/^\/admin\/modules\/[^/]+$/, "module detail");
+  await clickLinkByText("← Назад", "/admin/modules");
+  await waitPath(/^\/admin\/modules$/, "back to modules");
+  record("nav: modules -> module -> back -> modules", true);
+
+  await navigate(`${base}/admin/rules`);
+  await clickSelector('a[href="/admin/rules/diagnostics"]');
+  await waitPath(/^\/admin\/rules\/diagnostics$/, "rules diagnostics");
+  await clickLinkByText("← Назад", "/admin/rules");
+  await waitPath(/^\/admin\/rules$/, "back to rules");
+  record("nav: rules -> diagnostics -> back -> rules", true);
+
+  await navigate(`${base}/admin/calculations`);
+  await clickSelector('a[href^="/admin/calculations/"]');
+  await waitPath(/^\/admin\/calculations\/[a-z0-9]{8}$/, "inspector detail");
+  await clickLinkByText("← Назад", "/admin/calculations");
+  await waitPath(/^\/admin\/calculations$/, "back to calculations");
+  record("nav: calculations -> inspector -> back -> calculations", true);
+
+  await navigate(`${base}/admin/calculations/${projectId}`);
+  await clickSelector(`a[href="/admin/rules/diagnostics/${projectId}"]`);
+  await waitPath(
+    new RegExp(`^/admin/rules/diagnostics/${projectId}$`),
+    "project diagnostics from inspector",
+  );
+  await clickLinkByText("← Назад", "/admin/rules/diagnostics");
+  await waitPath(
+    new RegExp(`^/admin/calculations/${projectId}$`),
+    "back to inspector",
+  );
+  record("nav: inspector -> diagnostics project -> back -> inspector", true);
+
+  await navigate(`${base}/admin/rules/diagnostics`);
+  await clickSelector('a[href^="/admin/rules/diagnostics/"]');
+  await waitPath(
+    /^\/admin\/rules\/diagnostics\/[^/]+$/,
+    "project diagnostics from list",
+  );
+  await clickLinkByText("← Назад", "/admin/rules/diagnostics");
+  await waitPath(/^\/admin\/rules\/diagnostics$/, "back to diagnostics list");
+  record("nav: diagnostics list -> project -> back -> diagnostics list", true);
+
+  await navigate(`${base}/admin/prices/materials?category=ldsp`);
+  await waitFor(
+    async () => Boolean(await evaluate("Boolean(document.querySelector('.notice-warning'))")),
+    15000,
+    "materials warning",
+  );
+  const warningLayout = await evaluate(`(() => {
+    const notice = document.querySelector(".notice-warning");
+    const text = notice?.firstElementChild;
+    const button = notice?.querySelector("button");
+    if (!text || !button) return null;
+    const t = text.getBoundingClientRect();
+    const b = button.getBoundingClientRect();
+    const overlap = !(
+      b.left >= t.right ||
+      b.right <= t.left ||
+      b.top >= t.bottom ||
+      b.bottom <= t.top
+    );
+    return { overlap, textBottom: Math.round(t.bottom), buttonTop: Math.round(b.top) };
+  })()`);
+  record(
+    "nav: materials warning and button do not overlap",
+    Boolean(warningLayout && !warningLayout.overlap),
+    warningLayout ? JSON.stringify(warningLayout) : "layout not found",
+  );
+
+  const versions = await api("GET", "/api/admin/pricing-versions");
+  const publishedVersion = (versions.json?.data ?? []).find(
+    (version) => version.status === "published",
+  );
+  const existingDraft = (versions.json?.data ?? []).find(
+    (version) => version.status === "draft",
+  );
+  if (!existingDraft && publishedVersion) {
+    const created = await api("POST", "/api/admin/pricing-versions", {
+      fromVersionId: publishedVersion.id,
+    });
+    record(
+      "nav: materials draft created",
+      created.status === 201,
+      String(created.status),
+    );
+  }
+
+  await navigate(`${base}/admin/prices/materials?category=ldsp`);
+  await waitFor(
+    async () =>
+      (await evaluate("document.body.innerText"))
+        .toLowerCase()
+        .includes("корпус 16 мм"),
+    30000,
+    "materials page",
+  );
+  const materialsText = await evaluate("document.body.innerText");
+  record(
+    "nav: materials page shows all LDSP variants",
+    materialsText.includes("Материалы") &&
+      materialsText.toLowerCase().includes("корпус 16 мм") &&
+      materialsText.toLowerCase().includes("фасады 16 мм") &&
+      !materialsText.includes("Чтобы менять цены материалов"),
+  );
+  const materialPrices = await evaluate(
+    `[...document.querySelectorAll('input[aria-label^="Цена "]')].slice(0, 4).map((input) => input.value)`,
+  );
+  record(
+    "nav: materials prices populated",
+    materialPrices.length > 0 && materialPrices.every((value) => value !== ""),
+    materialPrices.join(", "),
+  );
+  const firstPriceSelector = 'input[aria-label^="Цена "]';
+  await setInputValue(firstPriceSelector, "6000");
+  await waitFor(
+    async () =>
+      Boolean(
+        await evaluate(`Boolean([...document.querySelectorAll("button")].find(
+          (button) => button.textContent.includes("Сохранить изменения") && !button.disabled,
+        ))`),
+      ),
+    15000,
+    "materials save enabled",
+  );
+  await clickButtonByText("Сохранить изменения");
+  await waitFor(
+    async () => (await evaluate("document.body.innerText")).includes("Сохранено"),
+    15000,
+    "materials save",
+  );
+  record("nav: materials price saved", true);
+  await navigate(`${base}/admin/prices/materials?category=ldsp`);
+  await waitFor(
+    async () =>
+      (await evaluate(
+        `document.querySelector('input[aria-label^="Цена "]')?.value`,
+      )) === "6000",
+    15000,
+    "materials price persisted",
+  );
+  record("nav: materials price persisted after reload", true);
+
+  await navigate(`${base}/admin/hardware`);
+  await waitFor(
+    async () =>
+      (await evaluate("document.body.innerText")).includes("Фурнитура и крепёж"),
+    30000,
+    "hardware page",
+  );
+  const hardwareText = await evaluate("document.body.innerText");
+  record(
+    "nav: hardware has price workspace tabs",
+    hardwareText.includes("Материалы") &&
+      hardwareText.includes("Освещение") &&
+      hardwareText.includes("Работы и правила"),
+  );
+
+  await navigate(`${base}/admin/lighting`);
+  await waitFor(
+    async () => (await evaluate("document.body.innerText")).includes("Освещение"),
+    30000,
+    "lighting page",
+  );
+  record(
+    "nav: lighting has price workspace tabs",
+    (await evaluate("document.body.innerText")).includes("Фурнитура и крепёж"),
+  );
+
+  await navigate(`${base}/admin/production`);
+  await waitFor(
+    async () =>
+      (await evaluate("document.body.innerText")).includes("Состав модулей"),
+    30000,
+    "production page",
+  );
+  const productionText = await evaluate("document.body.innerText");
+  record(
+    "nav: production keeps works/rules, no seed price tables",
+    productionText.includes("Работы и правила") &&
+      productionText.includes("Правила расчёта") &&
+      !productionText.includes("Старт"),
+  );
+
+  await navigate(`${base}/admin/prices`);
+  await waitFor(
+    async () =>
+      (await evaluate("document.body.innerText")).includes("Версии и публикация"),
+    30000,
+    "versions page",
+  );
+  const versionsText = await evaluate("document.body.innerText");
+  record(
+    "nav: versions page has no rate table",
+    versionsText.toLowerCase().includes("diff: опубликованная") &&
+      !versionsText.includes("Ставки прайса") &&
+      !versionsText.includes("Массовое изменение"),
+  );
+
+  await navigate(`${base}/admin/materials`);
+  await waitPath(/^\/admin\/prices\/materials$/, "legacy materials redirect");
+  record("nav: legacy /admin/materials redirects", true);
+
+  await navigate(`${base}/configurator/kitchen`);
+  await clickButtonByText("Столешница, цоколь и свет");
+  await waitFor(
+    async () =>
+      (await evaluate("document.body.innerText")).includes("Цоколь"),
+    30000,
+    "configurator plinth",
+  );
+  const configuratorText = await evaluate("document.body.innerText");
+  record(
+    "nav: plinth configurator uses body/facade colors",
+    configuratorText.includes("в цвет корпуса") &&
+      configuratorText.includes("в цвет фасадов") &&
+      !configuratorText.includes("Эмаль матовая"),
+  );
+}
+
 try {
   await send("Page.enable");
   await send("Runtime.enable");
@@ -272,6 +702,17 @@ try {
     console.log(`\n${results.length - failedNoPrice.length}/${results.length} no-price checks passed`);
     ws.close();
     process.exit(failedNoPrice.length ? 1 : 0);
+  }
+
+  if (onlyNav) {
+    await login("admin", adminPass);
+    await runNavigationChecks();
+    const failedNav = results.filter((item) => !item.ok);
+    console.log(
+      `\n${results.length - failedNav.length}/${results.length} navigation checks passed`,
+    );
+    ws.close();
+    process.exit(failedNav.length ? 1 : 0);
   }
 
   // Unauthenticated

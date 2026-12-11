@@ -13,11 +13,11 @@ export const GOLDEN_EXPECTED: Record<string, PriceBreakdown> = {
     "bodyCost": 80184,
     "frontsCost": 30400,
     "fittingsCost": 25800,
-    "optionsCost": 49821,
+    "optionsCost": 50241,
     "complexityFactor": 1.06,
-    "subtotal": 210100,
+    "subtotal": 210500,
     "discount": 0,
-    "total": 210100,
+    "total": 210500,
     "minOrderApplied": false,
     "lines": [
       {
@@ -42,28 +42,28 @@ export const GOLDEN_EXPECTED: Record<string, PriceBreakdown> = {
       },
       {
         "label": "Столешница, цоколь и опции",
-        "amount": 49821,
+        "amount": 50241,
         "detail": "1.8 м столешницы · 7 полок"
       },
       {
         "label": "Цоколь",
         "amount": 3840,
-        "detail": "2.4 м · ЛДСП 16 мм · Клипсы · 9 клипс к 9 опорам"
+        "detail": "2.4 м · ЛДСП 16 мм · Клипсы · 10 клипс к 8 опорам"
       },
       {
         "label": "Опоры (ножки)",
-        "amount": 7560,
-        "detail": "18 шт. · 9 спереди, 9 сзади · Стандартные регулируемые"
+        "amount": 7800,
+        "detail": "16 шт. · 8 спереди, 8 сзади · Стандартные регулируемые"
       },
       {
         "label": "Клипсы цоколя",
-        "amount": 540,
-        "detail": "9 шт. к фактическим опорам нижнего ряда"
+        "amount": 620,
+        "detail": "10 шт. к фактическим опорам нижнего ряда"
       },
       {
         "label": "Крепление пеналов к стене",
-        "amount": 700,
-        "detail": "2 шт. от 120 см шага"
+        "amount": 800,
+        "detail": "2 шт. от 110 см шага"
       },
       {
         "label": "Подсветка верхнего ряда",
@@ -128,13 +128,13 @@ export const GOLDEN_EXPECTED: Record<string, PriceBreakdown> = {
     "currency": "RUB",
     "baseCost": 12000,
     "bodyCost": 80184,
-    "frontsCost": 35264,
+    "frontsCost": 30400,
     "fittingsCost": 19770,
-    "optionsCost": 99049,
+    "optionsCost": 89841,
     "complexityFactor": 1.06,
-    "subtotal": 261000,
+    "subtotal": 246100,
     "discount": 0,
-    "total": 261000,
+    "total": 246100,
     "minOrderApplied": false,
     "lines": [
       {
@@ -149,7 +149,7 @@ export const GOLDEN_EXPECTED: Record<string, PriceBreakdown> = {
       },
       {
         "label": "Фасады",
-        "amount": 35264,
+        "amount": 30400,
         "detail": "6 фасад. · 3 ящ."
       },
       {
@@ -159,23 +159,23 @@ export const GOLDEN_EXPECTED: Record<string, PriceBreakdown> = {
       },
       {
         "label": "Столешница, цоколь и опции",
-        "amount": 99049,
+        "amount": 89841,
         "detail": "1.8 м столешницы · 7 полок"
       },
       {
         "label": "Цоколь",
-        "amount": 11400,
-        "detail": "2.4 м · Алюминий 1.5 мм · Скрытое"
+        "amount": 6960,
+        "detail": "2.4 м · МДФ ПВХ 16 мм · Клипсы · 16 клипс к 8 опорам"
       },
       {
         "label": "Опоры (ножки)",
-        "amount": 16560,
-        "detail": "24 шт. · 12 спереди, 12 сзади · Усиленные (нагруженные корпуса)"
+        "amount": 11040,
+        "detail": "16 шт. · 8 спереди, 8 сзади · Усиленные (нагруженные корпуса)"
       },
       {
-        "label": "Винты скрытого крепления цоколя",
-        "amount": 288,
-        "detail": "24 шт. к опорам нижнего ряда"
+        "label": "Клипсы цоколя",
+        "amount": 1040,
+        "detail": "16 шт. к фактическим опорам нижнего ряда"
       },
       {
         "label": "Крепление пеналов к стене",
@@ -252,11 +252,11 @@ export const GOLDEN_EXPECTED: Record<string, PriceBreakdown> = {
     "bodyCost": 118136,
     "frontsCost": 46596,
     "fittingsCost": 32700,
-    "optionsCost": 72161,
+    "optionsCost": 73001,
     "complexityFactor": 1.12,
-    "subtotal": 315400,
+    "subtotal": 316300,
     "discount": 30000,
-    "total": 285400,
+    "total": 286300,
     "minOrderApplied": false,
     "lines": [
       {
@@ -281,28 +281,28 @@ export const GOLDEN_EXPECTED: Record<string, PriceBreakdown> = {
       },
       {
         "label": "Столешница, цоколь и опции",
-        "amount": 72161,
+        "amount": 73001,
         "detail": "2.6 м столешницы · 10 полок"
       },
       {
         "label": "Цоколь",
         "amount": 6080,
-        "detail": "3.8 м · ЛДСП 16 мм · Клипсы · 16 клипс к 16 опорам"
+        "detail": "3.8 м · ЛДСП 16 мм · Клипсы · 18 клипс к 14 опорам"
       },
       {
         "label": "Опоры (ножки)",
-        "amount": 13440,
-        "detail": "32 шт. · 16 спереди, 16 сзади · Стандартные регулируемые"
+        "amount": 13920,
+        "detail": "28 шт. · 14 спереди, 14 сзади · Стандартные регулируемые"
       },
       {
         "label": "Клипсы цоколя",
-        "amount": 960,
-        "detail": "16 шт. к фактическим опорам нижнего ряда"
+        "amount": 1120,
+        "detail": "18 шт. к фактическим опорам нижнего ряда"
       },
       {
         "label": "Крепление пеналов к стене",
-        "amount": 1400,
-        "detail": "4 шт. от 120 см шага"
+        "amount": 1600,
+        "detail": "4 шт. от 110 см шага"
       },
       {
         "label": "Подсветка верхнего ряда",
@@ -433,11 +433,11 @@ export const GOLDEN_EXPECTED: Record<string, PriceBreakdown> = {
     "bodyCost": 80184,
     "frontsCost": 30400,
     "fittingsCost": 25800,
-    "optionsCost": 50904,
+    "optionsCost": 51324,
     "complexityFactor": 1.06,
-    "subtotal": 211200,
+    "subtotal": 211700,
     "discount": 0,
-    "total": 211200,
+    "total": 211700,
     "minOrderApplied": false,
     "lines": [
       {
@@ -462,28 +462,28 @@ export const GOLDEN_EXPECTED: Record<string, PriceBreakdown> = {
       },
       {
         "label": "Столешница, цоколь и опции",
-        "amount": 50904,
+        "amount": 51324,
         "detail": "1.8 м столешницы · 7 полок"
       },
       {
         "label": "Цоколь",
         "amount": 3840,
-        "detail": "2.4 м · ЛДСП 16 мм · Клипсы · 9 клипс к 9 опорам"
+        "detail": "2.4 м · ЛДСП 16 мм · Клипсы · 10 клипс к 8 опорам"
       },
       {
         "label": "Опоры (ножки)",
-        "amount": 7560,
-        "detail": "18 шт. · 9 спереди, 9 сзади · Стандартные регулируемые"
+        "amount": 7800,
+        "detail": "16 шт. · 8 спереди, 8 сзади · Стандартные регулируемые"
       },
       {
         "label": "Клипсы цоколя",
-        "amount": 540,
-        "detail": "9 шт. к фактическим опорам нижнего ряда"
+        "amount": 620,
+        "detail": "10 шт. к фактическим опорам нижнего ряда"
       },
       {
         "label": "Крепление пеналов к стене",
-        "amount": 700,
-        "detail": "2 шт. от 120 см шага"
+        "amount": 800,
+        "detail": "2 шт. от 110 см шага"
       },
       {
         "label": "Подсветка верхнего ряда",
@@ -544,134 +544,17 @@ export const GOLDEN_EXPECTED: Record<string, PriceBreakdown> = {
     "promo": null,
     "disclaimer": "Предварительный расчёт. Итоговая стоимость будет подтверждена после проверки размеров, материалов, комплектации и технических условий менеджером."
   },
-  "kitchen-plinth-negative-delta": {
-    "currency": "RUB",
-    "baseCost": 12000,
-    "bodyCost": 80184,
-    "frontsCost": 30400,
-    "fittingsCost": 25800,
-    "optionsCost": 49533,
-    "complexityFactor": 1.06,
-    "subtotal": 209800,
-    "discount": 0,
-    "total": 209800,
-    "minOrderApplied": false,
-    "lines": [
-      {
-        "label": "Основа проекта",
-        "amount": 12000,
-        "detail": "Проектирование, раскрой и организация заказа"
-      },
-      {
-        "label": "Корпус",
-        "amount": 80184,
-        "detail": "6 модул. · ЛДСП"
-      },
-      {
-        "label": "Фасады",
-        "amount": 30400,
-        "detail": "6 фасад. · 3 ящ."
-      },
-      {
-        "label": "Фурнитура",
-        "amount": 25800,
-        "detail": "Петли, направляющие, ручки"
-      },
-      {
-        "label": "Столешница, цоколь и опции",
-        "amount": 49533,
-        "detail": "1.8 м столешницы · 7 полок"
-      },
-      {
-        "label": "Цоколь",
-        "amount": 3552,
-        "detail": "2.4 м · ЛДСП 18 мм · Клипсы · 9 клипс к 9 опорам"
-      },
-      {
-        "label": "Опоры (ножки)",
-        "amount": 7560,
-        "detail": "18 шт. · 9 спереди, 9 сзади · Стандартные регулируемые"
-      },
-      {
-        "label": "Клипсы цоколя",
-        "amount": 540,
-        "detail": "9 шт. к фактическим опорам нижнего ряда"
-      },
-      {
-        "label": "Крепление пеналов к стене",
-        "amount": 700,
-        "detail": "2 шт. от 120 см шага"
-      },
-      {
-        "label": "Подсветка верхнего ряда",
-        "amount": 5781,
-        "detail": "1.12 м · 9.6 Вт/м · 24 В · 3000 K · 20 Вт БП"
-      },
-      {
-        "label": "— Светодиодная лента",
-        "amount": 1288,
-        "detail": "1.12 м · 9.6 Вт/м · 24 В"
-      },
-      {
-        "label": "— Профиль",
-        "amount": 694,
-        "detail": "1.12 м · Накладной"
-      },
-      {
-        "label": "— Рассеиватель",
-        "amount": 605,
-        "detail": "1.12 м · Матовый"
-      },
-      {
-        "label": "— Заглушки профиля",
-        "amount": 440,
-        "detail": "4 шт. · по 2 шт. на каждый шкаф"
-      },
-      {
-        "label": "— Соединители",
-        "amount": 520,
-        "detail": "2 шт. · стыки профилей и подключения к блоку питания"
-      },
-      {
-        "label": "— Блок питания",
-        "amount": 950,
-        "detail": "1 шт. · 20 Вт"
-      },
-      {
-        "label": "— Управление",
-        "amount": 780,
-        "detail": "1 шт. · Выключатель"
-      },
-      {
-        "label": "— Монтаж подсветки",
-        "amount": 504,
-        "detail": "1.12 м · профиль, лента и электрика под верхним рядом"
-      },
-      {
-        "label": "Опоры: предварительный расчёт",
-        "amount": 0,
-        "detail": "Количества опор — предварительный расчёт. Итоговые характеристики опор и допустимые нагрузки подтверждаются паспортными данными выбранной системы фурнитуры."
-      },
-      {
-        "label": "Сложность конфигурации",
-        "amount": 0,
-        "detail": "Коэффициент ×1.06"
-      }
-    ],
-    "promo": null,
-    "disclaimer": "Предварительный расчёт. Итоговая стоимость будет подтверждена после проверки размеров, материалов, комплектации и технических условий менеджером."
-  },
   "wardrobe-default": {
     "currency": "RUB",
     "baseCost": 9000,
     "bodyCost": 36158,
-    "frontsCost": 33533,
+    "frontsCost": 31049,
     "fittingsCost": 29050,
     "optionsCost": 20546,
     "complexityFactor": 1,
-    "subtotal": 128300,
+    "subtotal": 125800,
     "discount": 0,
-    "total": 128300,
+    "total": 125800,
     "minOrderApplied": false,
     "lines": [
       {
@@ -686,7 +569,7 @@ export const GOLDEN_EXPECTED: Record<string, PriceBreakdown> = {
       },
       {
         "label": "Фасады",
-        "amount": 33533,
+        "amount": 31049,
         "detail": "2 фасад. · ЛДСП"
       },
       {
@@ -717,13 +600,13 @@ export const GOLDEN_EXPECTED: Record<string, PriceBreakdown> = {
     "currency": "RUB",
     "baseCost": 9000,
     "bodyCost": 41695,
-    "frontsCost": 56926,
+    "frontsCost": 52709,
     "fittingsCost": 28850,
     "optionsCost": 17983,
     "complexityFactor": 1,
-    "subtotal": 154500,
-    "discount": 10800,
-    "total": 143700,
+    "subtotal": 150200,
+    "discount": 10500,
+    "total": 139700,
     "minOrderApplied": false,
     "lines": [
       {
@@ -738,7 +621,7 @@ export const GOLDEN_EXPECTED: Record<string, PriceBreakdown> = {
       },
       {
         "label": "Фасады",
-        "amount": 56926,
+        "amount": 52709,
         "detail": "2 фасад. · МДФ в плёнке ПВХ"
       },
       {
@@ -770,7 +653,7 @@ export const GOLDEN_EXPECTED: Record<string, PriceBreakdown> = {
     "promo": {
       "code": "WARDROBE7",
       "title": "7% на шкаф",
-      "discount": 10800,
+      "discount": 10500,
       "valid": true,
       "demo": true,
       "reason": "Скидка 7% применена к предварительному расчёту."

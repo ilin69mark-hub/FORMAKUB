@@ -179,6 +179,11 @@ export function toPriceBreakdown(
       lines,
       promo: breakdown.promo,
       disclaimer: metadata.disclaimer,
+      ...(breakdown.materialsCost !== undefined ? { materialsCost: breakdown.materialsCost } : {}),
+      ...(breakdown.worksCost !== undefined ? { worksCost: breakdown.worksCost } : {}),
+      ...(breakdown.marginAmount !== undefined ? { marginAmount: breakdown.marginAmount } : {}),
+      ...(breakdown.marginPercent !== undefined ? { marginPercent: breakdown.marginPercent } : {}),
+      ...(breakdown.workLines !== undefined ? { workLines: breakdown.workLines } : {}),
     },
   };
 }

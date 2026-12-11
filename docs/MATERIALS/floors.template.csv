@@ -1,0 +1,5 @@
+id,name,code,hex,pattern,plank_width_mm,plank_length_mm,price,price_unit,texture_file,license,source,notes
+oak-light,Dub svetlyy,FL-01,#D8C3A5,straight,190,1200,0,m2,floors/oak-light.jpg,own,фото образца,
+oak-natural,Dub naturalnyy,FL-02,#C8A878,diagonal,190,1200,0,m2,floors/oak-natural.jpg,own,фото образца,
+walnut,Orekh,FL-03,#7D5C41,herringbone,120,600,0,m2,floors/walnut.jpg,own,фото образца,
+graphite,Grafit,FL-04,#4A4642,straight,190,1200,0,m2,floors/graphite.jpg,own,фото образца,

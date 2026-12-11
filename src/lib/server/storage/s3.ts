@@ -1,9 +1,11 @@
 import { createHash, createHmac } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { basename } from "node:path";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { basename, join, relative } from "node:path";
+
+import { dataDir } from "./paths";
 
 import type { BackupResult } from "./backup";
-import { backupDatabase } from "./backup";
+import { backupDatabase, backupUploads } from "./backup";
 
 /**
  * S3-совместимая выгрузка резервных копий (ADR-03: внешнее
@@ -147,6 +149,53 @@ export async function uploadFileToS3(
 }
 
 /**
+ * Выгрузка документов проекта (uploads) в S3 поштучно, без архива.
+ * Возвращает число загруженных и ошибки по файлам.
+ */
+export async function uploadUploadsToS3(config: S3Config): Promise<{
+  uploaded: number;
+  failed: Array<{ file: string; error: string }>;
+}> {
+  const root = join(dataDir(), "uploads");
+  const files: string[] = [];
+  try {
+    const walk = (dir: string): void => {
+      for (const entry of readdirSync(dir)) {
+        const full = join(dir, entry);
+        if (statSync(full).isDirectory()) walk(full);
+        else files.push(full);
+      }
+    };
+    walk(root);
+  } catch {
+    return { uploaded: 0, failed: [] };
+  }
+
+  let uploaded = 0;
+  const failed: Array<{ file: string; error: string }> = [];
+  for (const file of files) {
+    const key = `${config.prefix}/uploads/${relative(root, file).split("\\").join("/")}`;
+    try {
+      const body = readFileSync(file);
+      const request = signedPutRequest(config, key, body);
+      const response = await fetch(request.url, {
+        method: "PUT",
+        headers: request.headers,
+        body: new Uint8Array(body),
+      });
+      if (response.status !== 200 && response.status !== 201 && response.status !== 204) {
+        failed.push({ file: key, error: `HTTP ${response.status}` });
+      } else {
+        uploaded += 1;
+      }
+    } catch (error) {
+      failed.push({ file: key, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return { uploaded, failed };
+}
+
+/**
  * Один полный цикл планового бэкапа: копия (+ ротация 48/30/12 внутри
  * `backupDatabase`) и — при настроенном ENV — выгрузка во внешнее
  * S3-совместимое хранилище. Без конфигурации S3 выгрузка пропускается.
@@ -154,9 +203,13 @@ export async function uploadFileToS3(
 export async function runScheduledBackup(): Promise<{
   backup: BackupResult;
   uploaded: S3UploadResult | null;
+  uploads: string | null;
+  uploadsUploaded: number;
 }> {
   const backup = await backupDatabase();
+  const uploads = backupUploads();
   const config = s3ConfigFromEnv();
   const uploaded = config ? await uploadFileToS3(config, backup.file) : null;
-  return { backup, uploaded };
+  const uploadedFiles = config ? await uploadUploadsToS3(config) : { uploaded: 0, failed: [] };
+  return { backup, uploaded, uploads, uploadsUploaded: uploadedFiles.uploaded };
 }

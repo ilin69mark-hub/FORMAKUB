@@ -4,7 +4,8 @@ export type AdminPermission =
   | "catalog.write"
   | "price.write"
   | "price.publish"
-  | "recalc.run";
+  | "recalc.run"
+  | "notification.write";
 
 export interface MappedIdentity {
   role: AdminRole;
@@ -21,6 +22,7 @@ const BASE_ADMIN_PERMISSIONS: AdminPermission[] = [
   "catalog.write",
   "price.write",
   "recalc.run",
+  "notification.write",
 ];
 
 const EXPLICIT_PERMISSIONS: AdminPermission[] = [
@@ -28,6 +30,7 @@ const EXPLICIT_PERMISSIONS: AdminPermission[] = [
   "price.write",
   "price.publish",
   "recalc.run",
+  "notification.write",
 ];
 
 function stringArray(value: unknown): string[] {

@@ -231,7 +231,7 @@ describe("CA-T-517: единая геометрия фасадов", () => {
   it("цена шкафа: сумма накладных дверей секций и антресоли", () => {
     const config = defaultWardrobe();
     const expected = Math.round(
-      wardrobeFacadeGeometry(config).totalAreaSqm * 5600 * 1.08,
+      wardrobeFacadeGeometry(config).totalAreaSqm * 5600,
     );
     expect(calculatePrice(config).frontsCost).toBe(expected);
   });

@@ -209,6 +209,12 @@ function diffSnapshot(
   return changes;
 }
 
+function recordOf(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
 function diffRules(
   published: PricingVersion,
   draft: PricingVersion,
@@ -221,6 +227,45 @@ function diffRules(
   for (const key of [...keys].sort()) {
     const oldValue = published.rules[key];
     const newValue = draft.rules[key];
+
+    // materialPrices — карта variantKey → amount. Показываем построчно,
+    // иначе весь прайс декоров выглядит одним нечитаемым объектом.
+    if (key === "materialPrices") {
+      const oldMap = recordOf(oldValue);
+      const newMap = recordOf(newValue);
+      const variantKeys = new Set([...Object.keys(oldMap), ...Object.keys(newMap)]);
+      for (const variantKey of [...variantKeys].sort()) {
+        const before = oldMap[variantKey];
+        const after = newMap[variantKey];
+        if (before === undefined && after !== undefined) {
+          changes.push({
+            targetType: "rule",
+            targetKey: variantKey,
+            field: "materialPrices",
+            oldValue: null,
+            newValue: after,
+          });
+        } else if (before !== undefined && after === undefined) {
+          changes.push({
+            targetType: "rule",
+            targetKey: variantKey,
+            field: "materialPrices",
+            oldValue: before,
+            newValue: null,
+          });
+        } else if (before !== after) {
+          changes.push({
+            targetType: "rule",
+            targetKey: variantKey,
+            field: "materialPrices",
+            oldValue: before,
+            newValue: after,
+          });
+        }
+      }
+      continue;
+    }
+
     if (oldValue === undefined) {
       changes.push({
         targetType: "rule",

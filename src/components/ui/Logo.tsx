@@ -2,15 +2,17 @@ import Link from "next/link";
 import { CubeMark } from "@/components/ui/CubeMark";
 
 export function Logo({
+  href = "/",
   light = false,
   compact = false,
 }: {
+  href?: string;
   light?: boolean;
   compact?: boolean;
 }) {
   return (
     <Link
-      href="/"
+      href={href}
       aria-label="FORMAKUB — на главную"
       className={`group inline-flex items-center leading-none ${
         light ? "gap-5" : "gap-4"

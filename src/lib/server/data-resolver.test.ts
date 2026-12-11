@@ -149,12 +149,12 @@ function successFixture(): Fixture {
   const config = simpleConfig();
   const catalogs = [
     catalog("bodyMaterial", "ldsp", {}, { ratePerSqm: "price.body" }),
-    catalog("facadeMaterial", "mdf", {}, { ratePerSqm: "price.facade" }),
+    catalog("facadeMaterial", "mdf_pvc", {}, { ratePerSqm: "price.facade" }),
     catalog("facadeStyle", "flat", {}, { multiplier: "price.style" }),
     catalog("handle", "profile", {}, { rate: "price.handle" }),
     catalog(
       "countertop",
-      "ldsp_hpl",
+      "compact_hpl",
       { thicknesses: [38], defaultThickness: 38 },
       { ratePerLinearMeter: "price.counter" },
     ),
@@ -164,7 +164,7 @@ function successFixture(): Fixture {
       {
         edgeInsetCm: 4,
         maxSpanCm: 60,
-        maxLoadKgPerLeg: 40,
+        maxLoadKgPerLeg: 150,
         clipsPerLeg: 1,
         screwsPerLeg: 2,
         tallAnchorSpacingCm: 120,
@@ -176,6 +176,26 @@ function successFixture(): Fixture {
         clipPrice: "price.clip",
         screwPrice: "price.screw",
         anchorPrice: "price.anchor",
+      },
+    ),
+    catalog(
+      "supportSystem",
+      "heavy",
+      {
+        edgeInsetCm: 5,
+        maxSpanCm: 45,
+        maxLoadKgPerLeg: 250,
+        clipsPerLeg: 2,
+        screwsPerLeg: 2,
+        tallAnchorSpacingCm: 110,
+        tallCenterLegWidthCm: 50,
+        source: "preliminary",
+      },
+      {
+        legPrice: "price.legHeavy",
+        clipPrice: "price.clipHeavy",
+        screwPrice: "price.screwHeavy",
+        anchorPrice: "price.anchorHeavy",
       },
     ),
   ];
@@ -190,6 +210,10 @@ function successFixture(): Fixture {
     "price.clip": 2,
     "price.screw": 1,
     "price.anchor": 3,
+    "price.legHeavy": 20,
+    "price.clipHeavy": 4,
+    "price.screwHeavy": 2,
+    "price.anchorHeavy": 6,
     "price.preset.sink": 500,
   };
   return { config, snapshot, catalogs, presets };
@@ -242,12 +266,13 @@ describe("CA-T-304: DataResolver", () => {
     expect(result.value.request.inputs.parameters).toEqual(
       manifest.ok ? manifest.manifest.parameters : {},
     );
-    expect(result.value.request.inputs.catalogs).toHaveLength(6);
+    expect(result.value.request.inputs.catalogs).toHaveLength(7);
     expect(result.value.request.inputs.presets).toEqual([
       expect.objectContaining({ id: "sink", priceRef: "price.preset.sink" }),
     ]);
     expect(result.value.pins.catalogVersions?.supportSystem).toEqual({
       standard: "1",
+      heavy: "1",
     });
     expect(result.value.pins.presetVersions).toEqual({ kitchen: { sink: "1" } });
     expect(result.value.request.inputs.priceSnapshot.priceVersion).toBe(
@@ -627,7 +652,7 @@ describe("CA-T-304: DataResolver", () => {
   it("CA-516-02: архивная запись не попадает в новые выборки (create)", async () => {
     const fixture = successFixture();
     fixture.catalogs = fixture.catalogs.map((item) =>
-      item.catalog === "facadeMaterial" && item.id === "mdf"
+      item.catalog === "facadeMaterial" && item.id === "mdf_pvc"
         ? { ...item, status: "archived" }
         : item,
     );

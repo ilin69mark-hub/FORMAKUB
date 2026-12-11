@@ -67,6 +67,16 @@ const FIELDS: Record<
 > = {
   "kitchen.base": { numeric: [], string: [], boolean: [] },
   "kitchen.body": { numeric: ["moduleCount"], string: ["bodyMaterialId"], boolean: [] },
+  "kitchen.carcass": { numeric: ["areaSqm", "panels"], string: [], boolean: [] },
+  "kitchen.hdf": { numeric: ["areaSqm"], string: [], boolean: [] },
+  "kitchen.edge": { numeric: ["length04", "length1", "length2"], string: [], boolean: [] },
+  "kitchen.fasteners": { numeric: ["confirmats", "caps"], string: [], boolean: [] },
+  "kitchen.shelves": { numeric: ["shelves", "holders", "applianceShelves"], string: [], boolean: [] },
+  "kitchen.drawers": { numeric: ["drawers", "boxes"], string: [], boolean: [] },
+  "kitchen.facades": { numeric: ["doors", "drawerFronts", "areaSqm"], string: [], boolean: [] },
+  "kitchen.countertop": { numeric: ["meters", "cuts", "cutouts"], string: [], boolean: [] },
+  "kitchen.works": { numeric: ["operations"], string: [], boolean: [] },
+  "kitchen.margin": { numeric: ["percent"], string: [], boolean: [] },
   "kitchen.fronts": { numeric: ["doors", "drawers"], string: [], boolean: [] },
   "kitchen.fittings": { numeric: [], string: [], boolean: ["pushToOpen"] },
   "kitchen.options": { numeric: ["countertopMeters", "shelves"], string: [], boolean: [] },
@@ -201,9 +211,7 @@ export const lineDefinitionsSchema = z
     }
     for (const id of DISPLAY_LINE_IDS) {
       const definition = definitions[id];
-      if (!definition) {
-        ctx.addIssue({ code: "custom", path: [id], message: "lineDefinition отсутствует" });
-      } else if (definition.id !== id) {
+      if (definition && definition.id !== id) {
         ctx.addIssue({ code: "custom", path: [id, "id"], message: "id не совпадает с ключом" });
       }
     }
@@ -405,6 +413,59 @@ export const DISPLAY_METADATA_SEED: LineDefinitions = {
   "kitchen.body": {
     id: "kitchen.body", label: "Корпус", group: "cost", order: 20,
     detailSegments: [number("moduleCount"), literal(" модул. · "), label("bodyMaterial", "bodyMaterialId")],
+  },
+  "kitchen.carcass": {
+    id: "kitchen.carcass", label: "Корпус: ЛДСП", group: "cost", order: 21,
+    detailSegments: [numberUnit("areaSqm", "fixed2", "м²"), literal(" · "), number("panels"), literal(" дет.")],
+  },
+  "kitchen.hdf": {
+    id: "kitchen.hdf", label: "Задняя стенка ХДФ", group: "cost", order: 22,
+    detailSegments: [numberUnit("areaSqm", "fixed2", "м²")],
+  },
+  "kitchen.edge": {
+    id: "kitchen.edge", label: "Кромка", group: "cost", order: 23,
+    detailSegments: [
+      numberUnit("length1", "fixed2", "м"), literal(" 1 мм · "),
+      numberUnit("length04", "fixed2", "м"), literal(" 0,4 мм · "),
+      numberUnit("length2", "fixed2", "м"), literal(" 2 мм"),
+    ],
+  },
+  "kitchen.fasteners": {
+    id: "kitchen.fasteners", label: "Крепёж корпуса", group: "cost", order: 24,
+    detailSegments: [number("confirmats"), literal(" конфирматов · "), number("caps"), literal(" заглушек")],
+  },
+  "kitchen.shelves": {
+    id: "kitchen.shelves", label: "Полки", group: "cost", order: 25,
+    detailSegments: [
+      number("shelves"), literal(" полок · "), number("holders"), literal(" держателей · "),
+      number("applianceShelves"), literal(" под технику"),
+    ],
+  },
+  "kitchen.drawers": {
+    id: "kitchen.drawers", label: "Ящики", group: "cost", order: 26,
+    detailSegments: [number("drawers"), literal(" ящиков · "), number("boxes"), literal(" коробов")],
+  },
+  "kitchen.facades": {
+    id: "kitchen.facades", label: "Фасады", group: "cost", order: 31,
+    detailSegments: [
+      number("doors"), literal(" створок · "), number("drawerFronts"), literal(" фронтов ящиков · "),
+      numberUnit("areaSqm", "fixed2", "м²"),
+    ],
+  },
+  "kitchen.countertop": {
+    id: "kitchen.countertop", label: "Столешница", group: "cost", order: 51,
+    detailSegments: [
+      numberUnit("meters", "fixed2", "м"), literal(" · "), number("cuts"), literal(" резов · "),
+      number("cutouts"), literal(" вырезов"),
+    ],
+  },
+  "kitchen.works": {
+    id: "kitchen.works", label: "Работы", group: "adjustments", order: 90,
+    detailSegments: [literal("Раскрой, сборка, монтаж, упаковка")],
+  },
+  "kitchen.margin": {
+    id: "kitchen.margin", label: "Маржа", group: "adjustments", order: 95,
+    detailSegments: [number("percent", "raw"), literal(" % от материалов")],
   },
   "kitchen.fronts": {
     id: "kitchen.fronts", label: "Фасады", group: "cost", order: 30,

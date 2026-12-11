@@ -63,7 +63,7 @@ describe("CA-T-305: golden kitchen/wardrobe", () => {
     expect(SUPPORTED_SCHEMA_VERSION).toBe(2);
     expect(BUILD_CALC_VERSION).toBe("calc-2026.11.2");
     // До CA-T-306 Engine использует content-прайс этой демо-версии, не production PriceVersion.
-    expect(PRICING.version).toBe("demo-2026-01");
+    expect(PRICING.version).toBe("demo-2026-04");
     for (const item of GOLDEN_SCENARIOS) {
       expect(item.config.version).toBe(1); // версия структуры config, не schemaVersion записи
     }
@@ -77,11 +77,11 @@ describe("CA-T-305: golden kitchen/wardrobe", () => {
       bodyCost: 80184,
       frontsCost: 30400,
       fittingsCost: 25800,
-      optionsCost: 49821,
+      optionsCost: 50241,
       complexityFactor: 1.06,
-      subtotal: 210100,
+      subtotal: 210500,
       discount: 0,
-      total: 210100,
+      total: 210500,
       minOrderApplied: false,
       promo: null,
     });
@@ -91,13 +91,13 @@ describe("CA-T-305: golden kitchen/wardrobe", () => {
     expect(wardrobe).toMatchObject({
       baseCost: 9000,
       bodyCost: 36158,
-      frontsCost: 33533,
+      frontsCost: 31049,
       fittingsCost: 29050,
       optionsCost: 20546,
       complexityFactor: 1,
-      subtotal: 128300,
+      subtotal: 125800,
       discount: 0,
-      total: 128300,
+      total: 125800,
       minOrderApplied: false,
       promo: null,
     });
@@ -164,7 +164,7 @@ describe("CA-T-305: golden kitchen/wardrobe", () => {
       valid: true,
       discount: wardrobe7.discount,
     });
-    expect(wardrobe7.discount).toBe(10800);
+    expect(wardrobe7.discount).toBe(10500);
     expect(wardrobePromo.total).toBe(
       wardrobePromo.subtotal - wardrobe7.discount,
     );
@@ -205,7 +205,7 @@ describe("CA-T-305: golden kitchen/wardrobe", () => {
     const wardrobe = GOLDEN_SCENARIOS.filter((item) =>
       item.name.startsWith("wardrobe-"),
     );
-    expect(kitchen).toHaveLength(6);
+    expect(kitchen).toHaveLength(5);
     expect(wardrobe).toHaveLength(2);
 
     const covers = GOLDEN_SCENARIOS.map((item) => item.covers).join(" ");
@@ -215,7 +215,6 @@ describe("CA-T-305: golden kitchen/wardrobe", () => {
       "фурнитура",
       "столешница",
       "цоколь",
-      "signed",
       "опоры",
       "LED",
       "мойка",

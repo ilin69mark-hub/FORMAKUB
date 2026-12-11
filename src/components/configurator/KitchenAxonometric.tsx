@@ -23,11 +23,16 @@ import {
 import { canMoveKitchenModule } from "@/lib/configurator/kitchenMove";
 import { FIXED_BODY_MATERIAL_ID } from "@/lib/configurator/materials";
 import {
+  KITCHEN_MATERIAL_LEVELS,
+  kitchenLevelOf,
+  resolveLevelFinishes,
+} from "@/lib/configurator/material-levels";
+import {
   findTileColor,
   normalizeTileSelection,
   tileGroutHex,
 } from "@/lib/configurator/tile";
-import type { KitchenConfig } from "@/lib/configurator/types";
+import type { KitchenConfig, KitchenMaterialLevel } from "@/lib/configurator/types";
 import { SelectionOutline } from "@/components/configurator/SelectionOutline";
 import {
   rasterizeFaces,
@@ -46,14 +51,18 @@ import { moveWithCollision } from "@/lib/configurator/cameraCollision";
  * любом ракурсе и любом размере окна.
  */
 
-export type RenderQuality = "high" | "balanced" | "performance";
+/** Внутреннее качество растра: HD-кадр и быстрый черновик при движении. */
+type RasterQuality = "high" | "performance";
 
 const SERVER_VIEWPORT = { width: 1, height: 1, dpr: 1 };
+const WOOD_FINISHES = new Set(["oak", "walnut", "ash"]);
 
 interface Props {
   config: KitchenConfig;
   selectedId?: string | null;
   onSelect?: (id: string) => void;
+  /** Клик по свободной области схемы снимает выделение. */
+  onClearSelection?: () => void;
   onMove?: (id: string, direction: -1 | 1) => void;
   invalidIds?: readonly string[];
   showDimensions?: boolean;
@@ -65,8 +74,6 @@ interface Props {
   mirror?: boolean;
   /** Сетка границ модулей. */
   showModuleGrid?: boolean;
-  /** Качество растрового рендера. */
-  renderQuality?: RenderQuality;
   /** Режим разработчика: свободный полёт камеры (обзор + движение). */
   devMode?: boolean;
   /** Изменение параметров камеры (dev). */
@@ -126,6 +133,7 @@ export function KitchenAxonometric({
   config,
   selectedId,
   onSelect,
+  onClearSelection,
   onMove,
   invalidIds,
   showDimensions = true,
@@ -133,7 +141,6 @@ export function KitchenAxonometric({
   entryView,
   mirror = false,
   showModuleGrid = false,
-  renderQuality = "high",
   devMode = false,
   onViewChange,
   tile,
@@ -152,6 +159,13 @@ export function KitchenAxonometric({
     moved: boolean;
   } | null>(null);
   const suppressClickRef = useRef(false);
+
+  const handleBackgroundClick = (event: React.MouseEvent<SVGSVGElement>) => {
+    if (!onClearSelection || suppressClickRef.current) return;
+    const target = event.target as Element;
+    if (target.closest("[data-module-id]")) return;
+    onClearSelection();
+  };
 
   const viewportRef = useRef(SERVER_VIEWPORT);
   const subscribeViewport = useCallback((onChange: () => void) => {
@@ -197,16 +211,11 @@ export function KitchenAxonometric({
       ? viewport.width / viewport.height
       : 1;
 
-  const qualityFactor =
-    renderQuality === "performance"
-      ? 0.6
-      : renderQuality === "balanced"
-        ? 0.9
-        : 1.25;
+  // Единственный режим — HD; черновой кадр при движении остаётся внутренним.
+  const qualityFactor = 1.25;
   const cssWidth = viewport.width > 0 ? viewport.width : 800;
   const cssHeight = viewport.height > 0 ? viewport.height : 600;
-  const minimumScale =
-    renderQuality === "high" ? 1.5 : renderQuality === "balanced" ? 1 : 0.75;
+  const minimumScale = 1.5;
   const requestedScale = Math.max(
     minimumScale,
     viewport.dpr * qualityFactor,
@@ -411,9 +420,8 @@ export function KitchenAxonometric({
   const tileHex = tile ? findTileColor(normalizeTileSelection(tile).colorId).hex : null;
   const tileGrout = tileGroutHex(tileHex ?? "#f2ece1");
   const led = ledVisual(config.lighting);
-  const woodFinishes = new Set(["oak", "walnut", "ash"]);
-  const facadeWood = woodFinishes.has(config.facadeFinish);
-  const bodyWood = woodFinishes.has(config.bodyFinish);
+  const facadeWood = WOOD_FINISHES.has(config.facadeFinish);
+  const bodyWood = WOOD_FINISHES.has(config.bodyFinish);
   const facadeGloss =
     config.facadeMaterial === "mdf_pvc"
       ? 0.5
@@ -486,6 +494,94 @@ export function KitchenAxonometric({
     metalMaterial,
     matteMaterial,
   } = materials;
+  const baseFacadeColor = facadeColor;
+  const baseBodyColor = bodyColor;
+  const baseFacadeMaterial = facadeMaterial;
+  const baseBodyMaterial = bodyMaterial;
+
+  /*
+   * Цвета корпуса/фасадов по уровням (низ/верх/пеналы). Для модулей без
+   * переопределения остаются глобальные значения.
+   */
+  const appearanceByModule = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        facadeColor: string;
+        bodyColor: string;
+        facadeMaterial: RasterMaterial;
+        bodyMaterial: RasterMaterial;
+      }
+    >();
+    for (const unit of config.modules) {
+      const finishes = resolveLevelFinishes(config, kitchenLevelOf(unit));
+      map.set(unit.id, {
+        facadeColor: finishFor(
+          FACADE_MATERIALS,
+          config.facadeMaterial,
+          finishes.facadeFinish,
+          "#3b3b39",
+        ),
+        bodyColor: finishFor(
+          BODY_MATERIALS,
+          FIXED_BODY_MATERIAL_ID,
+          finishes.bodyFinish,
+          "#d8c3a5",
+        ),
+        facadeMaterial: {
+          pattern: WOOD_FINISHES.has(finishes.facadeFinish) ? "wood" : "matte",
+          gloss: facadeGloss,
+          shininess: facadeShininess,
+        },
+        bodyMaterial: {
+          pattern: WOOD_FINISHES.has(finishes.bodyFinish) ? "wood" : "matte",
+          gloss: 0.08,
+          shininess: 16,
+        },
+      });
+    }
+    return map;
+  }, [config, facadeGloss, facadeShininess]);
+
+  const appearanceByLevel = useMemo(() => {
+    const map = new Map<
+      KitchenMaterialLevel,
+      {
+        facadeColor: string;
+        bodyColor: string;
+        facadeMaterial: RasterMaterial;
+        bodyMaterial: RasterMaterial;
+      }
+    >();
+    for (const level of KITCHEN_MATERIAL_LEVELS) {
+      const finishes = resolveLevelFinishes(config, level);
+      map.set(level, {
+        facadeColor: finishFor(
+          FACADE_MATERIALS,
+          config.facadeMaterial,
+          finishes.facadeFinish,
+          "#3b3b39",
+        ),
+        bodyColor: finishFor(
+          BODY_MATERIALS,
+          FIXED_BODY_MATERIAL_ID,
+          finishes.bodyFinish,
+          "#d8c3a5",
+        ),
+        facadeMaterial: {
+          pattern: WOOD_FINISHES.has(finishes.facadeFinish) ? "wood" : "matte",
+          gloss: facadeGloss,
+          shininess: facadeShininess,
+        },
+        bodyMaterial: {
+          pattern: WOOD_FINISHES.has(finishes.bodyFinish) ? "wood" : "matte",
+          gloss: 0.08,
+          shininess: 16,
+        },
+      });
+    }
+    return map;
+  }, [config, facadeGloss, facadeShininess]);
 
   const paintFor = useCallback(
     (
@@ -501,6 +597,15 @@ export function KitchenAxonometric({
       alphaGradient?: [number, number];
       overlay?: boolean;
     } => {
+      const look = face.materialLevel
+        ? appearanceByLevel.get(face.materialLevel)
+        : face.moduleId
+          ? appearanceByModule.get(face.moduleId)
+          : undefined;
+      const facadeColor = look?.facadeColor ?? baseFacadeColor;
+      const bodyColor = look?.bodyColor ?? baseBodyColor;
+      const facadeMaterial = look?.facadeMaterial ?? baseFacadeMaterial;
+      const bodyMaterial = look?.bodyMaterial ?? baseBodyMaterial;
       switch (face.role) {
         case "wall":
           return { fill: "#e9edf0", gradient: [1.02, 0.97], material: matteMaterial };
@@ -583,7 +688,7 @@ export function KitchenAxonometric({
         case "seam":
           return { fill: "#b7b4af", material: matteMaterial };
         case "handle":
-          return { fill: "#26231f", material: metalMaterial };
+          return { fill: "#141414", material: matteMaterial };
         case "countertop":
           return {
             fill: counterColor,
@@ -604,9 +709,11 @@ export function KitchenAxonometric({
             material: bodyMaterial,
           };
         case "support":
-          return { fill: "#86867f", material: metalMaterial };
+          return { fill: "#f2efe9", material: matteMaterial };
         case "reveal":
-          return { fill: "#211e1b", material: matteMaterial };
+          return { fill: "#4a4640", material: matteMaterial };
+        case "applianceGap":
+          return { fill: "#4a4640", material: matteMaterial };
         case "appliance":
           return {
             fill: "#cfd2d4",
@@ -677,14 +784,16 @@ export function KitchenAxonometric({
       }
     },
     [
-      bodyColor,
+      appearanceByLevel,
+      appearanceByModule,
+      baseBodyColor,
+      baseFacadeColor,
+      baseBodyMaterial,
+      baseFacadeMaterial,
       counterColor,
-      facadeColor,
       led,
       tileHex,
       tileGrout,
-      facadeMaterial,
-      bodyMaterial,
       stoneMaterial,
       metalMaterial,
       matteMaterial,
@@ -761,6 +870,7 @@ export function KitchenAxonometric({
             ? {}
             : { alphaGradient: paint.alphaGradient }),
           ...(paint.overlay === undefined ? {} : { overlay: paint.overlay }),
+          ...(face.hole === undefined ? {} : { hole: face.hole }),
         };
       }),
     [scene, paintFor],
@@ -772,7 +882,7 @@ export function KitchenAxonometric({
     const draw = (
       targetWidth: number,
       targetHeight: number,
-      quality: RenderQuality,
+      quality: RasterQuality,
       draft: boolean,
     ) => {
       rasterizeFaces(
@@ -783,7 +893,7 @@ export function KitchenAxonometric({
         { camera: scene.cameraPose, quality, draft },
       );
     };
-    // Быстрый плоский набросок — чтобы вращение/движение оставались плавными.
+    // Быстрый набросок только для плавного вращения; итоговый кадр — HD.
     draw(
       Math.max(1, Math.round(cssWidth)),
       Math.max(1, Math.round(cssHeight)),
@@ -791,8 +901,8 @@ export function KitchenAxonometric({
       true,
     );
     const timer = window.setTimeout(
-      () => draw(pixelWidth, pixelHeight, renderQuality, false),
-      renderQuality === "performance" ? 0 : 140,
+      () => draw(pixelWidth, pixelHeight, "high", false),
+      140,
     );
     return () => window.clearTimeout(timer);
   }, [
@@ -801,7 +911,6 @@ export function KitchenAxonometric({
     pixelWidth,
     pixelHeight,
     scene.cameraPose,
-    renderQuality,
     cssWidth,
     cssHeight,
   ]);
@@ -978,6 +1087,7 @@ export function KitchenAxonometric({
         onPointerCancel={() => {
           dragRef.current = null;
         }}
+        onClick={handleBackgroundClick}
         className="relative z-10 h-full w-full"
         role="img"
         aria-label={`Схема кухни: обе стороны, модулей ${config.modules.length}, перспектива на уровне глаз, камера ${Math.round(scene.cameraHeightCm)} см, ракурс ${Math.round(scene.angleDeg)} градусов`}

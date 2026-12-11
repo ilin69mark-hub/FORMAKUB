@@ -206,7 +206,7 @@ export function CompositionEditor({
       setLines(body.data.lines);
       setExpectedVersion(body.data.version);
       setDirty(false);
-      setMessage(`Draft сохранён: версия ${body.data.version}.`);
+      setMessage(`Черновик сохранён: версия ${body.data.version}.`);
       router.refresh();
     } finally {
       setBusy(false);
@@ -215,7 +215,7 @@ export function CompositionEditor({
 
   async function validate() {
     if (dirty) {
-      setError("Сначала сохраните draft: проверка выполняется по сохранённой версии.");
+      setError("Сначала сохраните черновик: проверка выполняется по сохранённой версии.");
       return;
     }
     setBusy(true);
@@ -247,10 +247,10 @@ export function CompositionEditor({
 
   async function publish() {
     if (dirty) {
-      setError("Сначала сохраните draft: публикуется только сохранённая версия.");
+      setError("Сначала сохраните черновик: публикуется только сохранённая версия.");
       return;
     }
-    if (!window.confirm("Опубликовать сохранённый draft? Опубликованная версия неизменяема.")) {
+    if (!window.confirm("Опубликовать сохранённый черновик? Опубликованная версия неизменяема.")) {
       return;
     }
     setBusy(true);
@@ -288,7 +288,7 @@ export function CompositionEditor({
 
   async function confirmLine(lineId: string) {
     if (dirty) {
-      setError("Сначала сохраните draft: подтверждение выполняется по сохранённой строке.");
+      setError("Сначала сохраните черновик: подтверждение выполняется по сохранённой строке.");
       return;
     }
     const reference = window.prompt(
@@ -330,7 +330,7 @@ export function CompositionEditor({
   }
 
   async function deleteDraft() {
-    if (!window.confirm("Удалить draft-версию состава? Опубликованные версии не удаляются.")) {
+    if (!window.confirm("Удалить черновую версию состава? Опубликованные версии не удаляются.")) {
       return;
     }
     setBusy(true);
@@ -357,15 +357,15 @@ export function CompositionEditor({
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-ink/8 px-5 py-4">
         <div>
           <h2 className="text-[0.72rem] font-bold uppercase tracking-[0.14em] text-ink/52">
-            Draft состава: {moduleLabel}
+            Черновик состава: {moduleLabel}
           </h2>
           <p className="mt-1 text-[0.7rem] text-ink/45">
-            {draft.id} · version {expectedVersion} · строк в версии: {lines.length}
+            {draft.id} · версия {expectedVersion} · строк в версии: {lines.length}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={save} disabled={busy} className="btn btn-primary btn-sm">
-            Сохранить draft
+            Сохранить черновик
           </button>
           <button type="button" onClick={validate} disabled={busy} className="btn btn-glass btn-sm">
             Проверить
@@ -374,7 +374,7 @@ export function CompositionEditor({
             Опубликовать
           </button>
           <button type="button" onClick={deleteDraft} disabled={busy} className="btn btn-glass btn-sm">
-            Удалить draft
+            Удалить черновик
           </button>
         </div>
       </div>
@@ -802,7 +802,7 @@ export function CompositionEditor({
             {moduleLines.length === 0 ? (
               <tr>
                 <td colSpan={9} className="px-4 py-6 text-center text-ink/50">
-                  В draft нет строк для этого модуля.
+                  В черновике нет строк для этого модуля.
                 </td>
               </tr>
             ) : null}
@@ -996,7 +996,7 @@ export function CompositionEditor({
             />
           </label>
           <label className="field">
-            <span className="field-label">Source</span>
+            <span className="field-label">Источник</span>
             <select
               value={form.source}
               onChange={(event) =>

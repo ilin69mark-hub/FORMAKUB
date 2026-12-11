@@ -8,6 +8,8 @@ services:
     environment:
       - NODE_ENV=production
       - NEXT_TELEMETRY_DISABLED=1
+      # NOTIFY-1: наивные nextActionAt трактуются как Europe/Moscow.
+      - TZ=Europe/Moscow
       # ADR-01 / INFRA-SQLITE-001: production работает только на SQLite;
       # отсутствие или неверное значение — явная ошибка запуска (storage/index.ts).
       - FORMAKUB_STORAGE=sqlite
@@ -26,6 +28,32 @@ services:
       # CA-T-511 и подтверждения норм.
       - FORMAKUB_ENV=${FORMAKUB_ENV:-production}
       - FORMAKUB_RULES_PUBLICATION_ENABLED=${FORMAKUB_RULES_PUBLICATION_ENABLED:-}
+      # NOTIFY-1: напоминания по заявкам. По умолчанию worker выключен,
+      # отправка — dry-run до заполнения SMTP/Telegram/WhatsApp.
+      - FORMAKUB_NOTIFY_WORKER=${FORMAKUB_NOTIFY_WORKER:-}
+      - FORMAKUB_NOTIFY_DRY_RUN=${FORMAKUB_NOTIFY_DRY_RUN:-1}
+      - FORMAKUB_NOTIFY_LEAD_MINUTES=${FORMAKUB_NOTIFY_LEAD_MINUTES:-60}
+      - FORMAKUB_NOTIFY_OVERDUE_REPEAT_MINUTES=${FORMAKUB_NOTIFY_OVERDUE_REPEAT_MINUTES:-1440}
+      - FORMAKUB_NOTIFY_INTERVAL_MS=${FORMAKUB_NOTIFY_INTERVAL_MS:-60000}
+      - FORMAKUB_NOTIFY_EMAIL_TO=${FORMAKUB_NOTIFY_EMAIL_TO:-}
+      - FORMAKUB_NOTIFY_TELEGRAM_CHAT_ID=${FORMAKUB_NOTIFY_TELEGRAM_CHAT_ID:-}
+      - FORMAKUB_NOTIFY_WHATSAPP_TO=${FORMAKUB_NOTIFY_WHATSAPP_TO:-}
+      - FORMAKUB_PUBLIC_URL=${FORMAKUB_PUBLIC_URL:-http://localhost:3000}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-465}
+      - SMTP_SECURE=${SMTP_SECURE:-1}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SMTP_URL=${SMTP_URL:-}
+      - EMAIL_FROM=${EMAIL_FROM:-}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - WHATSAPP_PROVIDER=${WHATSAPP_PROVIDER:-meta}
+      - WHATSAPP_TOKEN=${WHATSAPP_TOKEN:-}
+      - WHATSAPP_PHONE_NUMBER_ID=${WHATSAPP_PHONE_NUMBER_ID:-}
+      - WHATSAPP_TEMPLATE=${WHATSAPP_TEMPLATE:-}
+      - WHATSAPP_TEMPLATE_LANG=${WHATSAPP_TEMPLATE_LANG:-ru}
+      - WHATSAPP_FROM=${WHATSAPP_FROM:-}
+      - TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID:-}
       # ADR-03: плановые backup включены в production (1 час); 0 — выключено.
       - FORMAKUB_BACKUP_INTERVAL_MS=${FORMAKUB_BACKUP_INTERVAL_MS:-3600000}
       # Внешнее S3-совместимое хранилище (ADR-03). Пустые значения отключают

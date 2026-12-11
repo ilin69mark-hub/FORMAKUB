@@ -8,6 +8,7 @@ import type { ActorContext } from "./parameters";
 import { computePricingDiff, validateDraftVersion } from "./pricing";
 import {
   pricingVersionSchema,
+  type PriceItem,
   type PricingChange,
   type PricingVersion,
 } from "./schema";
@@ -51,6 +52,25 @@ import {
 
 const VERSIONS = "pricing-versions.json";
 const CHANGES = "pricing-changes.json";
+const PRICE_ITEMS = "price-items.json";
+
+/**
+ * P-ARCHIVE-1: снимок новой draft не должен содержать ставки, которые уже
+ * archived/unused: иначе draft, созданный из published после архивации,
+ * становится непубликуемым (§8.3/S-01 допускает в снимке ровно active ∧ used).
+ * Неизвестные priceItemId сохраняются — их должен поймать валидатор.
+ */
+async function filterSnapshotForDraft(
+  snapshot: PricingVersion["snapshot"],
+): Promise<PricingVersion["snapshot"]> {
+  const items = await readCollection<PriceItem>(PRICE_ITEMS);
+  const byId = new Map(items.map((item) => [item.id, item]));
+  return snapshot.filter((entry) => {
+    const item = byId.get(entry.priceItemId);
+    if (!item) return true;
+    return item.status === "active" && item.usage === "used";
+  });
+}
 
 /** Результат создания draft-копии из версии-источника. */
 export interface CreateDraftResult {
@@ -75,7 +95,7 @@ export async function createDraftPricingVersion(
   const now = new Date().toISOString();
   const created = await updateCollection<PricingVersion, PricingVersion>(
     VERSIONS,
-    (versions) => {
+    async (versions) => {
       const source = versions.find((version) => version.id === sourceVersionId);
       if (!source) {
         throw new Error(`Версия-источник "${sourceVersionId}" не найдена.`);
@@ -91,8 +111,10 @@ export async function createDraftPricingVersion(
         throw new Error(`Не удалось создать draft: id "${id}" уже существует.`);
       }
       const copy = JSON.parse(JSON.stringify(source)) as PricingVersion;
+      const snapshot = await filterSnapshotForDraft(copy.snapshot);
       const next = pricingVersionSchema.parse({
         ...copy,
+        snapshot,
         id,
         status: "draft",
         notes: `draft from ${sourceVersionId}`,
@@ -366,7 +388,7 @@ export async function rollbackPricingVersion(
   const now = new Date().toISOString();
   const created = await updateCollection<PricingVersion, PricingVersion>(
     VERSIONS,
-    (versions) => {
+    async (versions) => {
       const source = versions.find((version) => version.id === sourceId);
       if (!source) {
         throw new Error(
@@ -389,6 +411,7 @@ export async function rollbackPricingVersion(
       // разделяются по памяти и не мутируются (§8.5: копия 1:1, без
       // семантической подмены и без «исправления» исторических данных).
       const copy = JSON.parse(JSON.stringify(source)) as PricingVersion;
+      const snapshot = await filterSnapshotForDraft(copy.snapshot);
       const id = `price-rollback-${randomBytes(6).toString("hex")}`;
       if (versions.some((version) => version.id === id)) {
         throw new Error(`Не удалось создать откат: id "${id}" уже существует.`);
@@ -396,6 +419,7 @@ export async function rollbackPricingVersion(
 
       const next = pricingVersionSchema.parse({
         ...copy,
+        snapshot,
         id,
         status: "draft",
         notes: `rollback to ${sourceId}`,

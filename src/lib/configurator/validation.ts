@@ -9,7 +9,42 @@ import {
   kitchenMaxBodyDepthCm,
 } from "./geometry";
 import { isLegacyFacadeMaterial } from "./materials";
+import {
+  BUILT_IN_OVEN,
+  BODY_PANEL_THICKNESS_MM,
+  HOB_OVEN_VENT_GAP_MM,
+  OVEN_NICHE_MIN_DEPTH_MM,
+  hobOvenHasOven,
+  isFacadeOnlyAppliance,
+} from "./appliances";
 import { wardrobeGeometry, wardrobeMinWidthMm } from "./wardrobe-geometry";
+import { moduleRow } from "./cornerPlan";
+import {
+  cornerSinkCapacity,
+  cornerSinkLegCapacities,
+} from "./corner-sink";
+import { upperRoomCm } from "./kitchenLayout";
+import {
+  MEZZANINE_LABEL,
+  kitchenCeilingHeightCm,
+  mezzanineBottomCm,
+  mezzanineHeightCm,
+  mezzanineLegs,
+} from "./mezzanine";
+import {
+  planShelfZones,
+  shelfAvailableHeightCm,
+} from "./storage-zones";
+import {
+  PANNAL_APPLIANCE_WIDTH_CM,
+  PANNAL_MIN_UPPER_CM,
+  pannalAppliances,
+  pannalFridge,
+  pannalLayout,
+  pannalLowerType,
+  pannalMicrowaveAllowed,
+  pannalRequiredHeightCm,
+} from "./pannal";
 import { wardrobeHingePlan } from "./wardrobe-hinges";
 import { kitchenTotalWidth, kitchenFloorModules, kitchenUpperModules } from "./pricing";
 import {
@@ -74,6 +109,19 @@ export function validateKitchen(config: KitchenConfig): ValidationIssue[] {
   if (!Number.isFinite(config.facadeThickness)) {
     issues.push(error("facadeThickness", "Толщина фасада должна быть числом, мм."));
   }
+  if (
+    config.ceilingHeightCm !== undefined &&
+    (!Number.isFinite(config.ceilingHeightCm) ||
+      config.ceilingHeightCm < KITCHEN_LIMITS.minCeilingHeight ||
+      config.ceilingHeightCm > KITCHEN_LIMITS.maxCeilingHeight)
+  ) {
+    issues.push(
+      error(
+        "ceilingHeightCm",
+        `Высота потолка: от ${KITCHEN_LIMITS.minCeilingHeight} до ${KITCHEN_LIMITS.maxCeilingHeight} см.`,
+      ),
+    );
+  }
   const allowedFacadeThicknesses = facadeThicknesses(config.facadeMaterial);
   if (
     allowedFacadeThicknesses.length > 0 &&
@@ -99,10 +147,23 @@ export function validateKitchen(config: KitchenConfig): ValidationIssue[] {
       issues.push(error("modules", "Выбран неизвестный тип модуля."));
       continue;
     }
+    const upperConstrained =
+      preset.zone === "upper" &&
+      isFiniteNumber(unit.width) &&
+      unit.width < preset.minWidth &&
+      (() => {
+        const room = upperRoomCm(config, unit.id, moduleRow(unit));
+        return (
+          Number.isFinite(room) &&
+          room < preset.minWidth - 0.05 &&
+          unit.width <= room + 0.1
+        );
+      })();
     if (
-      !isFiniteNumber(unit.width) ||
-      unit.width < preset.minWidth ||
-      unit.width > preset.maxWidth
+      !upperConstrained &&
+      (!isFiniteNumber(unit.width) ||
+        unit.width < preset.minWidth ||
+        unit.width > preset.maxWidth)
     ) {
       issues.push(
         error(
@@ -157,6 +218,175 @@ export function validateKitchen(config: KitchenConfig): ValidationIssue[] {
         ),
       );
     }
+    if (isFacadeOnlyAppliance(unit.type)) {
+      if (unit.ownSupports !== true) {
+        issues.push(
+          error(
+            `modules.${unit.id}.ownSupports`,
+            "Встраиваемая техника должна опираться на свои ноги: мебельные опоры не ставятся.",
+          ),
+        );
+      }
+      if (unit.shelves !== 0 || unit.drawers !== 0) {
+        issues.push(
+          error(
+            `modules.${unit.id}`,
+            "У встроенной техники не может быть полок и ящиков.",
+          ),
+        );
+      }
+    }
+    if (unit.type === "waste") {
+      if (unit.wasteBins !== 1 && unit.wasteBins !== 2) {
+        issues.push(
+          error(
+            `modules.${unit.id}.wasteBins`,
+            "Мусорный модуль: выберите 1 или 2 корзины.",
+          ),
+        );
+      }
+      if (unit.shelves !== 0 || unit.drawers !== 0) {
+        issues.push(
+          error(
+            `modules.${unit.id}`,
+            "В мусорном модуле не может быть полок и ящиков.",
+          ),
+        );
+      }
+    }
+    if (unit.builtInHood === true) {
+      if (unit.type !== "wall") {
+        issues.push(
+          error(
+            `modules.${unit.id}`,
+            "Встроенная вытяжка доступна только в верхнем шкафу.",
+          ),
+        );
+      }
+      if (unit.width !== PANNAL_APPLIANCE_WIDTH_CM) {
+        issues.push(
+          error(
+            `modules.${unit.id}.width`,
+            `Встроенная вытяжка: ширина фиксируется на ${PANNAL_APPLIANCE_WIDTH_CM} см.`,
+          ),
+        );
+      }
+      if (unit.shelves > 0 || (unit.storageZones?.length ?? 0) > 0) {
+        issues.push(
+          error(
+            `modules.${unit.id}.shelves`,
+            "В шкафу с вытяжкой нельзя устанавливать полки.",
+          ),
+        );
+      }
+    }
+    if (unit.storageZones && unit.storageZones.length > 0) {
+      const available = shelfAvailableHeightCm(config, unit);
+      if (available === null) {
+        issues.push(
+          error(
+            `modules.${unit.id}.storageZones`,
+            "В этом модуле полки недоступны: уберите уровни хранения.",
+          ),
+        );
+      } else {
+        const plan = planShelfZones(available, unit.storageZones);
+        if (!plan.fits) {
+          issues.push(
+            error(
+              `modules.${unit.id}.storageZones`,
+              `Уровни не помещаются по высоте. ${plan.suggestion ?? "Уберите уровень или уменьшите высоту хранения."}`,
+            ),
+          );
+        }
+      }
+    }
+    if (unit.type === "sink" && unit.sinkStorage) {
+      const available = Math.max(0, unit.height - config.plinthHeight);
+      unit.sinkStorage.forEach((section, index) => {
+        if (!section.storageZones || section.storageZones.length === 0) return;
+        const plan = planShelfZones(available, section.storageZones);
+        if (!plan.fits) {
+          issues.push(
+            error(
+              `modules.${unit.id}.sinkStorage.${index}.storageZones`,
+              `Секция ${index + 1}: уровни не помещаются. ${plan.suggestion ?? "Уберите уровень."}`,
+            ),
+          );
+        }
+      });
+    }
+    if (unit.type === "tall" || unit.type === "oven") {
+      const appliances = pannalAppliances(unit);
+      const fridge = pannalFridge(unit);
+      const hasTech = appliances.oven || appliances.microwave;
+      if (fridge || hasTech) {
+        if (unit.width !== PANNAL_APPLIANCE_WIDTH_CM) {
+          issues.push(
+            error(
+              `modules.${unit.id}.width`,
+              `Пенал с техникой или холодильником: ширина фиксируется на ${PANNAL_APPLIANCE_WIDTH_CM} см.`,
+            ),
+          );
+        }
+        if (fridge && hasTech) {
+          issues.push(
+            error(
+              `modules.${unit.id}`,
+              "Встроенный холодильник несовместим с духовкой и СВЧ: выберите что-то одно.",
+            ),
+          );
+        }
+        if (appliances.microwave && !pannalMicrowaveAllowed(unit)) {
+          issues.push(
+            error(
+              `modules.${unit.id}`,
+              "СВЧ недоступна: при духовке в верхней части она окажется слишком высоко. Выберите нижнюю часть для духовки.",
+            ),
+          );
+        }
+        const layout = pannalLayout(config, unit);
+        if (layout && !layout.fits) {
+          const required = pannalRequiredHeightCm(config, unit);
+          issues.push(
+            error(
+              `modules.${unit.id}.height`,
+              `Верхний шкаф меньше ${PANNAL_MIN_UPPER_CM} см. Увеличьте высоту пенала минимум до ${required} см.`,
+            ),
+          );
+        }
+        // Нижняя секция без духовки: ящики (от 2) или полки.
+        if (layout?.mode === "appliances" && layout.lowerDrawerCm === null) {
+          if (pannalLowerType(unit) === "drawers") {
+            if (
+              !Number.isInteger(unit.drawers) ||
+              unit.drawers < 2 ||
+              unit.drawers > KITCHEN_LIMITS.maxDrawers
+            ) {
+              issues.push(
+                error(
+                  `modules.${unit.id}.drawers`,
+                  `Нижняя часть пенала: от 2 до ${KITCHEN_LIMITS.maxDrawers} ящиков.`,
+                ),
+              );
+            }
+          } else if (unit.pannalLowerZones && unit.pannalLowerZones.length > 0) {
+            const plan = planShelfZones(
+              layout.lowerCm,
+              unit.pannalLowerZones,
+            );
+            if (!plan.fits) {
+              issues.push(
+                error(
+                  `modules.${unit.id}.pannalLowerZones`,
+                  `Нижняя секция: уровни не помещаются. ${plan.suggestion ?? "Уберите уровень."}`,
+                ),
+              );
+            }
+          }
+        }
+      }
+    }
     if (unit.type === "drawers") {
       if (
         !Number.isInteger(unit.drawers) ||
@@ -170,7 +400,11 @@ export function validateKitchen(config: KitchenConfig): ValidationIssue[] {
           ),
         );
       }
-    } else if (unit.drawers !== 0) {
+    } else if (
+      unit.drawers !== 0 &&
+      !(unit.type === "hobOven" && !hobOvenHasOven(unit)) &&
+      !(unit.type === "tall" && pannalLowerType(unit) === "drawers")
+    ) {
       issues.push(
         error(
           `modules.${unit.id}.drawers`,
@@ -180,6 +414,126 @@ export function validateKitchen(config: KitchenConfig): ValidationIssue[] {
     }
     if (unit.type === "sink") {
       issues.push(...validateSinkModule(unit, sinkRowContext(modules, unit.id)));
+    }
+    if (unit.cornerSink === true) {
+      if (unit.type === "corner") {
+        issues.push(...validateCornerSink(config, unit));
+      } else {
+        issues.push(
+          error(
+            `modules.${unit.id}.cornerSink`,
+            "Мойка в углу доступна только для углового модуля.",
+          ),
+        );
+      }
+    }
+    if (unit.type === "hobOven") {
+      if (hobOvenHasOven(unit)) {
+        issues.push(...validateHobOvenModule(unit));
+      } else {
+        if (unit.drawers > 0 && unit.shelves > 0) {
+          issues.push(
+            error(
+              `modules.${unit.id}`,
+              "Без духовки в модуле «Плита + духовка» выберите что-то одно: ящики или полки.",
+            ),
+          );
+        }
+        if (unit.drawers > 0) {
+          if (
+            !Number.isInteger(unit.drawers) ||
+            unit.drawers < 2 ||
+            unit.drawers > KITCHEN_LIMITS.maxDrawers
+          ) {
+            issues.push(
+              error(
+                `modules.${unit.id}.drawers`,
+                `Без духовки доступно от 2 до ${KITCHEN_LIMITS.maxDrawers} ящиков.`,
+              ),
+            );
+          }
+        } else if (unit.shelves > 0) {
+          if (
+            !Number.isInteger(unit.shelves) ||
+            unit.shelves < 1 ||
+            unit.shelves > KITCHEN_LIMITS.maxShelvesPerModule
+          ) {
+            issues.push(
+              error(
+                `modules.${unit.id}.shelves`,
+                `Без духовки доступно от 1 до ${KITCHEN_LIMITS.maxShelvesPerModule} полок.`,
+              ),
+            );
+          }
+        } else {
+          issues.push(
+            error(
+              `modules.${unit.id}`,
+              "Без духовки выберите наполнение: ящики или полки.",
+            ),
+          );
+        }
+      }
+    }
+    if (unit.mezzanine !== undefined) {
+      if (unit.type !== "wall" && unit.type !== "wallCorner") {
+        issues.push(
+          error(
+            `modules.${unit.id}.mezzanine`,
+            `${MEZZANINE_LABEL} доступна только над верхним шкафом.`,
+          ),
+        );
+      } else {
+        const ceiling = kitchenCeilingHeightCm(config);
+        const bottom = mezzanineBottomCm(config, unit);
+        if (ceiling <= bottom) {
+          issues.push(
+            error(
+              `modules.${unit.id}.mezzanine`,
+              `${MEZZANINE_LABEL}: потолок (${ceiling} см) должен быть выше верха шкафа (${bottom} см).`,
+            ),
+          );
+        } else {
+          const height = mezzanineHeightCm(config, unit);
+          if (height < KITCHEN_LIMITS.minMezzanineHeight) {
+            issues.push(
+              error(
+                `modules.${unit.id}.mezzanine`,
+                `${MEZZANINE_LABEL}: остаток до потолка ${height} см, минимум ${KITCHEN_LIMITS.minMezzanineHeight} см.`,
+              ),
+            );
+          }
+        }
+        if (
+          unit.mezzanine.shelves !== undefined &&
+          (!Number.isInteger(unit.mezzanine.shelves) ||
+            unit.mezzanine.shelves < 0 ||
+            unit.mezzanine.shelves > KITCHEN_LIMITS.maxMezzanineShelves)
+        ) {
+          issues.push(
+            error(
+              `modules.${unit.id}.mezzanine.shelves`,
+              `Полок в антресоли: от 0 до ${KITCHEN_LIMITS.maxMezzanineShelves}.`,
+            ),
+          );
+        }
+        for (const leg of mezzanineLegs(config, unit)) {
+          const raw = leg.key === "side" ? unit.mezzanine.sideDepth : unit.mezzanine.depth;
+          if (raw === undefined) continue;
+          if (
+            !Number.isFinite(raw) ||
+            raw < leg.minDepthCm - 0.05 ||
+            raw > leg.maxDepthCm + 0.05
+          ) {
+            issues.push(
+              error(
+                `modules.${unit.id}.mezzanine.${leg.key === "side" ? "sideDepth" : "depth"}`,
+                `Глубина антресоли: от ${leg.minDepthCm.toFixed(1)} до ${leg.maxDepthCm.toFixed(1)} см.`,
+              ),
+            );
+          }
+        }
+      }
     }
   }
 
@@ -199,6 +553,82 @@ export function validateKitchen(config: KitchenConfig): ValidationIssue[] {
         "Высота нижних модулей должна совпадать, чтобы столешница была единой.",
       ),
     );
+  }
+
+  /* Г-образная кухня: угол, его габариты и нога каждого модуля. */
+  const corners = modules.filter((module) => module.type === "corner");
+  const wallCorners = modules.filter(
+    (module) => module.type === "wallCorner",
+  );
+  if (corners.length > KITCHEN_LIMITS.maxCornerModules) {
+    issues.push(
+      error("modules", "Угловой модуль может быть только один."),
+    );
+  }
+  if (wallCorners.length > KITCHEN_LIMITS.maxCornerModules) {
+    issues.push(
+      error("modules", "Угловой верхний модуль может быть только один."),
+    );
+  }
+  for (const corner of [...corners, ...wallCorners]) {
+    const side = corner.cornerSide ?? corner.width;
+    if (
+      side < KITCHEN_LIMITS.minCornerSide ||
+      side > KITCHEN_LIMITS.maxCornerSide
+    ) {
+      issues.push(
+        error(
+          `modules.${corner.id}.cornerSide`,
+          `Габарит угла вдоль стены B: от ${KITCHEN_LIMITS.minCornerSide} до ${KITCHEN_LIMITS.maxCornerSide} см.`,
+        ),
+      );
+    }
+    if (corner.width < KITCHEN_LIMITS.minCornerSide) {
+      issues.push(
+        error(
+          `modules.${corner.id}.width`,
+          `Габарит угла вдоль стены A: от ${KITCHEN_LIMITS.minCornerSide} см.`,
+        ),
+      );
+    }
+  }
+  for (const unit of modules) {
+    if (unit.row !== "side") continue;
+    const zone = KITCHEN_MODULES[unit.type].zone;
+    const zoneHasCorner = zone === "upper"
+      ? wallCorners.length > 0
+      : corners.length > 0;
+    if (!zoneHasCorner) {
+      issues.push(
+        error(
+          `modules.${unit.id}.row`,
+          "Сторона B есть только у Г-образной кухни: сначала добавьте угловой модуль этой же зоны.",
+        ),
+      );
+    }
+  }
+  for (const [zone, zoneCorners] of [
+    ["floor", corners],
+    ["upper", wallCorners],
+  ] as const) {
+    if (zoneCorners.length === 0) continue;
+    const hasSide = modules.some(
+      (unit) =>
+        KITCHEN_MODULES[unit.type].zone === zone &&
+        unit.row === "side" &&
+        unit.type !== "corner" &&
+        unit.type !== "wallCorner",
+    );
+    if (!hasSide) {
+      issues.push(
+        warning(
+          "modules",
+          zone === "floor"
+            ? "Угловой модуль добавлен, но ответвление пустое — кухня выглядит Г-образной только за счёт угла."
+            : "Угловой верхний модуль добавлен, но в ответвлении нет верхних шкафов.",
+        ),
+      );
+    }
   }
 
   const totalWidth = kitchenTotalWidth(config);
@@ -225,9 +655,15 @@ export function validateKitchen(config: KitchenConfig): ValidationIssue[] {
   }
 
   const sinks = modules.filter((module) => module.type === "sink").length;
-  if (sinks > KITCHEN_LIMITS.maxSinkModules) {
+  const cornerSinks = modules.filter(
+    (module) => module.type === "corner" && module.cornerSink === true,
+  ).length;
+  if (sinks + cornerSinks > KITCHEN_LIMITS.maxSinkModules) {
     issues.push(
-      error("modules", "В демо-конфигураторе допускается один модуль под мойку."),
+      error(
+        "modules",
+        "В демо-конфигураторе допускается один модуль под мойку: отдельный модуль или мойка, врезанная в угловой модуль.",
+      ),
     );
   }
   const hobs = modules.filter((module) => module.type === "hob").length;
@@ -236,14 +672,198 @@ export function validateKitchen(config: KitchenConfig): ValidationIssue[] {
       error("modules", "В демо-конфигураторе допускается один модуль под варочную панель."),
     );
   }
-  const ovens = modules.filter((module) => module.type === "oven").length;
+  const ovens = modules.filter(
+    (module) =>
+      (module.type === "tall" || module.type === "oven") &&
+      pannalAppliances(module).oven,
+  ).length;
   if (ovens > KITCHEN_LIMITS.maxOvenModules) {
     issues.push(
       error("modules", "В демо-конфигураторе допускается один пенал под технику."),
     );
   }
+  /*
+   * Перекрёстные лимиты:
+   * - варочная панель одна на кухню: отдельный hob и любой hobOven (с
+   *   духовкой или без — это всё равно плита),
+   * - духовка одна: пеналы/oven с духовкой и только hobOven с духовкой.
+   * Так «плита + hobOven без духовки» допустима, а второй источник плиты — нет.
+   */
+  const hobOvens = modules.filter(
+    (module) => module.type === "hobOven",
+  ).length;
+  const hobOvensWithOven = modules.filter(
+    (module) => module.type === "hobOven" && hobOvenHasOven(module),
+  ).length;
+  if (hobs + hobOvens > 1) {
+    issues.push(
+      error(
+        "modules",
+        "Варочная панель может быть только в одном модуле: отдельном «Под варочную панель» или «Варочная + духовка».",
+      ),
+    );
+  }
+  if (ovens + hobOvensWithOven > 1) {
+    issues.push(
+      error(
+        "modules",
+        "Встроенный духовой шкаф может быть только в одном модуле.",
+      ),
+    );
+  }
 
   issues.push(...validateCompatibility(config));
+  return issues;
+}
+
+/**
+ * Правила модуля «Варочная + духовка»: стандартная секция 600 мм,
+ * ниша под встроенную технику и вентиляционный зазор под варочной панелью.
+ *
+ * Габариты секции и техники — `appliances.ts`. Сама техника в расчёт кухни
+ * не входит; здесь проверяется только то, что корпус её вмещает.
+ */
+function validateHobOvenModule(unit: KitchenModule): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const path = `modules.${unit.id}`;
+  const sectionWidthMm = unit.width * 10;
+  const nicheWidthMm = sectionWidthMm - BODY_PANEL_THICKNESS_MM * 2;
+  const bodyHeightMm = unit.height * 10;
+  /* Обязательный вертикальный габарит: вентзазор + стеклянный фронт духовки. */
+  const applianceStackMm =
+    BUILT_IN_OVEN.heightMm + HOB_OVEN_VENT_GAP_MM.min;
+
+  /*
+   * Ширина и высота модуля проверяются общим правилом диапазона пресета
+   * (`minWidth = maxWidth = 60`): ширина стандартной секции не настраивается.
+   * Здесь — только конструктивные проверки ниши и вентзазора.
+   */
+  if (isFiniteNumber(unit.width) && nicheWidthMm < BUILT_IN_OVEN.bodyWidthMm) {
+    issues.push(
+      error(
+        `${path}.width`,
+        `Ниша ${nicheWidthMm} мм не вмещает духовой шкаф шириной ${BUILT_IN_OVEN.bodyWidthMm} мм.`,
+      ),
+    );
+  }
+  if (isFiniteNumber(unit.width) && sectionWidthMm < BUILT_IN_OVEN.frontWidthMm) {
+    issues.push(
+      error(
+        `${path}.width`,
+        `Передняя панель ${BUILT_IN_OVEN.frontWidthMm} мм шире секции ${sectionWidthMm} мм: торцы боковин останутся открытыми.`,
+      ),
+    );
+  }
+  if (isFiniteNumber(unit.depth) && unit.depth * 10 < OVEN_NICHE_MIN_DEPTH_MM) {
+    issues.push(
+      error(
+        `${path}.depth`,
+        `Глубина корпуса не менее ${OVEN_NICHE_MIN_DEPTH_MM} мм под духовой шкаф глубиной ${BUILT_IN_OVEN.depthMm} мм (задняя стенка ХДФ в нише не ставится).`,
+      ),
+    );
+  }
+  if (isFiniteNumber(unit.height) && bodyHeightMm < applianceStackMm) {
+    issues.push(
+      error(
+        `${path}.height`,
+        `Высоты корпуса не хватает: нужно от ${(applianceStackMm / 10).toFixed(1)} см (духовка ${BUILT_IN_OVEN.heightMm} мм + вентиляционный зазор ${HOB_OVEN_VENT_GAP_MM.min} мм).`,
+      ),
+    );
+  }
+  if (unit.shelves !== 0) {
+    issues.push(
+      error(
+        `${path}.shelves`,
+        "Наполнение модуля фиксировано: ниша под духовку без задней стенки и усиленный горизонт под ней; полки не добавляются.",
+      ),
+    );
+  }
+  if (unit.drawers !== 0) {
+    issues.push(
+      error(
+        `${path}.drawers`,
+        "В модуле «Варочная + духовка» нет отдельных ящиков: наполнение задаётся опцией «Выдвижной ящик под духовкой».",
+      ),
+    );
+  }
+  return issues;
+}
+
+/** Мойка в угловом модуле: свободная часть ноги, габариты и положение. */
+function validateCornerSink(
+  config: KitchenConfig,
+  unit: KitchenModule,
+): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const path = `modules.${unit.id}`;
+  const capacity = cornerSinkCapacity(config, unit);
+  const step = SINK_RULES.sinkStep;
+  const checkStep = (value: number) =>
+    Math.abs(value / step - Math.round(value / step)) > 0.001;
+
+  if (!capacity.fits) {
+    const [main, side] = cornerSinkLegCapacities(config, unit);
+    const free = (value: number) => Math.round(value / 10);
+    issues.push(
+      error(
+        `${path}.cornerSink`,
+        `Мойка не помещается: свободная часть ноги A — ${free(main.freeLengthMm)} см, ноги B — ${free(side.freeLengthMm)} см; минимум ${SINK_RULES.minSinkWidth / 10} см с монтажными отступами. Увеличьте сторону угла.`,
+      ),
+    );
+  }
+
+  if (unit.sinkWidth !== undefined) {
+    if (
+      !isFiniteNumber(unit.sinkWidth) ||
+      unit.sinkWidth < SINK_RULES.minSinkWidth ||
+      unit.sinkWidth > capacity.maxWidthMm
+    ) {
+      issues.push(
+        error(
+          `${path}.sinkWidth`,
+          `Ширина мойки в углу: от ${SINK_RULES.minSinkWidth / 10} до ${Math.floor(capacity.maxWidthMm / 10)} см для свободной части ноги.`,
+        ),
+      );
+    } else if (checkStep(unit.sinkWidth)) {
+      issues.push(
+        error(
+          `${path}.sinkWidth`,
+          `Ширина мойки задаётся с шагом ${step} мм (1 см).`,
+        ),
+      );
+    }
+  }
+  if (unit.sinkDepth !== undefined) {
+    if (
+      !isFiniteNumber(unit.sinkDepth) ||
+      unit.sinkDepth < SINK_RULES.minSinkDepth ||
+      unit.sinkDepth > maxSinkDepthFor(unit.depth)
+    ) {
+      issues.push(
+        error(
+          `${path}.sinkDepth`,
+          `Глубина мойки в углу: от ${SINK_RULES.minSinkDepth / 10} до ${Math.floor(maxSinkDepthFor(unit.depth) / 10)} см.`,
+        ),
+      );
+    } else if (checkStep(unit.sinkDepth)) {
+      issues.push(
+        error(
+          `${path}.sinkDepth`,
+          `Глубина мойки задаётся с шагом ${step} мм (1 см).`,
+        ),
+      );
+    }
+  }
+  if (
+    unit.sinkPosition !== undefined &&
+    unit.sinkPosition !== "left" &&
+    unit.sinkPosition !== "center" &&
+    unit.sinkPosition !== "right"
+  ) {
+    issues.push(
+      error(`${path}.sinkPosition`, "Расположение мойки: к углу, по центру или к краю."),
+    );
+  }
   return issues;
 }
 
@@ -500,7 +1120,7 @@ function validateSinkGeometry(
     issues.push(
       error(
         `${path}.sinkStorage`,
-        "В этом месте невозможно установить перегородку — она пересекается с мойкой или её монтажной зоной. Полки и ящики не устанавливаются.",
+        "В этом месте невозможно установить перегородку — не хватает места или она пересекается с мойкой (её монтажной зоной). Полки и ящики не устанавливаются.",
       ),
     );
   }
@@ -845,25 +1465,6 @@ export function validateWardrobe(config: WardrobeConfig): ValidationIssue[] {
 function validateCompatibility(config: KitchenConfig | WardrobeConfig): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
 
-  if (config.pushToOpen && config.handle !== "none") {
-    issues.push(
-      error(
-        "handle",
-        "Push-to-open не совмещается с выступающими ручками. Выберите «Без ручек».",
-      ),
-    );
-  }
-  if (
-    config.facadeStyle === "handleless" &&
-    (config.handle === "bar" || config.handle === "knob")
-  ) {
-    issues.push(
-      error(
-        "handle",
-        "Для фасадов без ручек подходит врезной профиль или push-to-open, а не накладная ручка.",
-      ),
-    );
-  }
   if (isLegacyFacadeMaterial(config.facadeMaterial)) {
     issues.push(
       warning(

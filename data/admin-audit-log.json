@@ -1,0 +1,117 @@
+[
+  {
+    "id": "00e6413294fc31cd",
+    "action": "catalog.update",
+    "entityType": "adminApi",
+    "entityId": "catalog.write",
+    "newValue": {
+      "reason": "Недостаточно прав: требуется catalog.write."
+    },
+    "actorId": "viewer-1",
+    "actorRole": "calc-viewer",
+    "result": "denied",
+    "createdAt": "2026-12-10T09:23:43.964Z"
+  },
+  {
+    "id": "24181a0d550b9b3c",
+    "action": "catalog.update",
+    "entityType": "adminApi",
+    "entityId": "catalog.write",
+    "newValue": {
+      "reason": "Недостаточно прав: требуется catalog.write."
+    },
+    "actorId": "viewer-1",
+    "actorRole": "calc-viewer",
+    "result": "denied",
+    "createdAt": "2026-12-10T09:23:43.965Z"
+  },
+  {
+    "id": "3f55eb38662d335a",
+    "action": "rule.create",
+    "entityType": "managedRule",
+    "entityId": "managed-rules-seed",
+    "newValue": {
+      "import": "new-n4-seed",
+      "created": [
+        "rule-wardrobe-facade-density-16",
+        "rule-wardrobe-facade-density-19",
+        "rule-wardrobe-facade-density-22",
+        "rule-wardrobe-hinge-band-1-max-height",
+        "rule-wardrobe-hinge-band-1-max-mass",
+        "rule-wardrobe-hinge-band-1-count",
+        "rule-wardrobe-hinge-band-2-max-height",
+        "rule-wardrobe-hinge-band-2-max-mass",
+        "rule-wardrobe-hinge-band-2-count",
+        "rule-wardrobe-hinge-band-3-max-height",
+        "rule-wardrobe-hinge-band-3-max-mass",
+        "rule-wardrobe-hinge-band-3-count",
+        "rule-wardrobe-hinge-band-4-max-height",
+        "rule-wardrobe-hinge-band-4-max-mass",
+        "rule-wardrobe-hinge-band-4-count",
+        "rule-wardrobe-hinge-band-5-max-height",
+        "rule-wardrobe-hinge-band-5-max-mass",
+        "rule-wardrobe-hinge-band-5-count",
+        "rule-wardrobe-hinge-band-6-max-height",
+        "rule-wardrobe-hinge-band-6-max-mass",
+        "rule-wardrobe-hinge-band-6-count",
+        "rule-wardrobe-hinge-band-7-max-height",
+        "rule-wardrobe-hinge-band-7-max-mass",
+        "rule-wardrobe-hinge-band-7-count",
+        "rule-wardrobe-hinge-band-8-max-height",
+        "rule-wardrobe-hinge-band-8-max-mass",
+        "rule-wardrobe-hinge-band-8-count"
+      ],
+      "skipped": [],
+      "total": 27
+    },
+    "actorId": "admin-1",
+    "actorRole": "calc-admin",
+    "result": "ok",
+    "createdAt": "2026-12-10T09:23:44.198Z"
+  },
+  {
+    "id": "735373ce69fa548d",
+    "action": "rule.create",
+    "entityType": "managedRule",
+    "entityId": "rule-8bf8d1df5850",
+    "newValue": {
+      "id": "rule-8bf8d1df5850",
+      "status": "draft",
+      "version": "1"
+    },
+    "actorId": "admin-1",
+    "actorRole": "calc-admin",
+    "result": "ok",
+    "createdAt": "2026-12-10T09:23:44.259Z"
+  },
+  {
+    "id": "98b97bd1015b1b5f",
+    "action": "rule.create",
+    "entityType": "managedRule",
+    "entityId": "rule-8bb789203930",
+    "newValue": {
+      "id": "rule-8bb789203930",
+      "status": "draft",
+      "version": "1"
+    },
+    "actorId": "admin-1",
+    "actorRole": "calc-admin",
+    "result": "ok",
+    "createdAt": "2026-12-10T09:23:44.575Z"
+  },
+  {
+    "id": "2a095e5476dc1671",
+    "action": "rule.create",
+    "entityType": "managedRule",
+    "entityId": "rule-d82321e3a0c3",
+    "newValue": {
+      "id": "rule-d82321e3a0c3",
+      "status": "draft",
+      "version": "1"
+    },
+    "actorId": "admin-1",
+    "actorRole": "calc-admin",
+    "result": "ok",
+    "createdAt": "2026-12-10T09:23:44.595Z"
+  }
+]

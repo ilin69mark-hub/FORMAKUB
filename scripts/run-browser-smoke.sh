@@ -17,6 +17,8 @@ cleanup() {
   if [[ -n "$APP_PID" ]]; then kill "$APP_PID" 2>/dev/null || true; fi
   if [[ -n "$APP2_PID" ]]; then kill "$APP2_PID" 2>/dev/null || true; fi
   if [[ -n "$CHROME_PID" ]]; then kill "$CHROME_PID" 2>/dev/null || true; fi
+  cp "$ROOT/app.log" "${TMPDIR:-/tmp}/formakub-smoke-app.log" 2>/dev/null || true
+  cp "$ROOT/app-noprice.log" "${TMPDIR:-/tmp}/formakub-smoke-noprice.log" 2>/dev/null || true
   docker rm -f "$KC_NAME" >/dev/null 2>&1 || true
   rm -rf "$ROOT"
 }
@@ -70,6 +72,7 @@ nohup env \
   KEYCLOAK_ISSUER_URL="http://localhost:$KC_PORT/realms/formakub" \
   KEYCLOAK_CLIENT_ID=formakub-admin KEYCLOAK_AUDIENCE=formakub-admin-api \
   FORMAKUB_AUTH_SECRET="$AUTH_SECRET" FORMAKUB_ADMIN_UI=1 \
+  FORMAKUB_AUTH_REDIRECT_URI="http://localhost:$APP_PORT/api/auth/callback" \
   NEXT_PUBLIC_SITE_URL="http://localhost:$APP_PORT" \
   npx next dev -p "$APP_PORT" >"$ROOT/app.log" 2>&1 &
 APP_PID=$!
@@ -130,6 +133,7 @@ nohup env \
   KEYCLOAK_ISSUER_URL="http://localhost:$KC_PORT/realms/formakub" \
   KEYCLOAK_CLIENT_ID=formakub-admin KEYCLOAK_AUDIENCE=formakub-admin-api \
   FORMAKUB_AUTH_SECRET="$AUTH_SECRET" FORMAKUB_ADMIN_UI=1 \
+  FORMAKUB_AUTH_REDIRECT_URI="http://localhost:$NOPRICE_PORT/api/auth/callback" \
   NEXT_PUBLIC_SITE_URL="http://localhost:$NOPRICE_PORT" \
   npx next dev -p "$NOPRICE_PORT" >"$ROOT/app-noprice.log" 2>&1 &
 APP2_PID=$!

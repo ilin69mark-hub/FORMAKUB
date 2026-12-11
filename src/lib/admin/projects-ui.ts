@@ -110,20 +110,20 @@ export interface RecalculationBoard {
 }
 
 export const RECALC_STATUS_LABELS: Record<RecalculationStatus, string> = {
-  pending: "pending",
-  running: "running",
-  completed: "completed",
-  failed: "failed",
-  cancelled: "cancelled",
-  skipped: "skipped",
-  dead_letter: "dead_letter",
+  pending: "в очереди",
+  running: "выполняется",
+  completed: "выполнено",
+  failed: "ошибка",
+  cancelled: "отменено",
+  skipped: "пропущено",
+  dead_letter: "в отложенной очереди",
 };
 
 export const BATCH_STATUS_LABELS: Record<BatchStatus, string> = {
-  running: "running",
-  completed: "completed",
-  completed_with_errors: "completed_with_errors",
-  cancelled: "cancelled",
+  running: "выполняется",
+  completed: "выполнено",
+  completed_with_errors: "выполнено с ошибками",
+  cancelled: "отменено",
 };
 
 export const HISTORY_REASON_LABELS: Record<HistoryReason, string> = {

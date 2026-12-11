@@ -6,6 +6,7 @@ import {
   HANDLES,
   KITCHEN_MODULES,
 } from "@/content/catalog";
+import { isFacadeOnlyAppliance } from "@/lib/configurator/appliances";
 import {
   LED_CONTROLS,
   LED_DIFFUSERS,
@@ -465,6 +466,12 @@ function buildModulePresets(
 ): ModulePreset[] {
   const presets: ModulePreset[] = [];
   for (const [id, preset] of Object.entries(KITCHEN_MODULES)) {
+    /*
+     * Пресеты без тарифа (basePrice = 0) не входят в импорт, кроме
+     * facade-only техники: её модуль не имеет корпуса, но пресет нужен
+     * контракту расчёта.
+     */
+    if (preset.basePrice <= 0 && !isFacadeOnlyAppliance(id)) continue;
     const parsed = parseOrIssue(
       modulePresetSchema,
       {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { defaultKitchen, normalizeKitchen } from "./defaults";
+import { defaultKitchen, defaultWardrobe, normalizeConfig, normalizeKitchen } from "./defaults";
 import { safeParseConfig } from "./schema";
 import { calculateKitchenPrice } from "./pricing";
 import type { KitchenConfig } from "./types";
@@ -57,8 +57,8 @@ describe("migration of older kitchen projects", () => {
     });
     expect(data.supports).toEqual({
       systemId: "standard",
-      maxSpanCm: 60,
-      maxLoadKgPerLeg: 40,
+      maxSpanCm: 72,
+      maxLoadKgPerLeg: 150,
     });
     expect(data.plinthMaterial).toBe("ldsp");
     expect(data.plinthThickness).toBe(16);
@@ -94,10 +94,10 @@ describe("migration of older kitchen projects", () => {
   it("keeps user settings when normalizing twice", () => {
     const custom = {
       ...(legacyKitchen() as unknown as KitchenConfig),
-      plinthMaterial: "stainless" as const,
-      plinthThickness: 1.5,
-      plinthFinish: "mirror",
-      plinthMount: "hidden" as const,
+      plinthMaterial: "mdf" as const,
+      plinthThickness: 16,
+      plinthFinish: "film",
+      plinthMount: "clips" as const,
       lighting: {
         voltage: 12 as const,
         powerPerMeter: 14.4 as const,
@@ -115,13 +115,28 @@ describe("migration of older kitchen projects", () => {
 
     const normalized = normalizeKitchen(custom);
 
-    expect(normalized.plinthMaterial).toBe("stainless");
-    expect(normalized.plinthThickness).toBe(1.5);
-    expect(normalized.plinthFinish).toBe("mirror");
-    expect(normalized.plinthMount).toBe("hidden");
+    expect(normalized.plinthMaterial).toBe("mdf");
+    expect(normalized.plinthThickness).toBe(16);
+    expect(normalized.plinthFinish).toBe("film");
+    expect(normalized.plinthMount).toBe("clips");
     expect(normalized.lighting).toEqual(custom.lighting);
     expect(normalized.supports).toEqual(custom.supports);
     expect(normalizeKitchen(normalized)).toEqual(normalized);
+  });
+
+  it("снятые материалы цоколя и скрытое крепление читаются как действующие", () => {
+    const legacy = {
+      ...(legacyKitchen() as unknown as KitchenConfig),
+      plinthMaterial: "stainless" as never,
+      plinthThickness: 1.5,
+      plinthFinish: "mirror",
+      plinthMount: "hidden" as never,
+    };
+    const normalized = normalizeKitchen(legacy);
+    expect(normalized.plinthMaterial).toBe("ldsp");
+    expect(normalized.plinthThickness).toBe(16);
+    expect(normalized.plinthFinish).toBe("pvc2");
+    expect(normalized.plinthMount).toBe("clips");
   });
 
   it("drops invalid option values instead of failing", () => {
@@ -138,13 +153,33 @@ describe("migration of older kitchen projects", () => {
     const normalized = normalizeKitchen(broken);
 
     expect(normalized.plinthMaterial).toBe("ldsp");
-    // Недопустимая толщина подтягивается к ближайшей для материала (16/18 → 18).
-    expect(normalized.plinthThickness).toBe(18);
+    // Недопустимая толщина подтягивается к ближайшей для материала (только 16).
+    expect(normalized.plinthThickness).toBe(16);
     expect(normalized.plinthFinish).toBe("pvc2");
     expect(normalized.plinthMount).toBe("clips");
     expect(normalized.lighting.voltage).toBe(24);
     expect(normalized.supports.systemId).toBe("standard");
     // Расчёт старого конфига не падает и возвращает положительную стоимость.
     expect(calculateKitchenPrice(normalized).total).toBeGreaterThan(0);
+  });
+});
+
+describe("geometрия фасада отменена", () => {
+  it("normalizeConfig приводит стиль фасада к «Ровному» (кухня и шкаф)", () => {
+    expect(
+      normalizeConfig({ ...defaultKitchen(), facadeStyle: "shaker" }).facadeStyle,
+    ).toBe("flat");
+    expect(
+      normalizeConfig({ ...defaultWardrobe(), facadeStyle: "handleless" })
+        .facadeStyle,
+    ).toBe("flat");
+  });
+
+  it("стиль не влияет на цену кухни", () => {
+    const base = defaultKitchen();
+    const flat = calculateKitchenPrice({ ...base, facadeStyle: "flat" });
+    const shaker = calculateKitchenPrice({ ...base, facadeStyle: "shaker" });
+    expect(shaker.frontsCost).toBe(flat.frontsCost);
+    expect(shaker.total).toBe(flat.total);
   });
 });

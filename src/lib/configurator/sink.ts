@@ -376,6 +376,7 @@ const COUNTERTOP_MODULE_TYPES: readonly string[] = [
   "hob",
   "drawers",
   "bottle",
+  "hobOven",
 ];
 
 /** Боковые монтажные отступы мойки, мм: 50 у края столешницы, 0 к соседу. */
@@ -494,8 +495,23 @@ export interface SinkLayout {
    * секции бутылочницы. Для построения секций и рендера.
    */
   sectionCuts: SinkPartitionBox[];
+  /**
+   * Монтажная зона мойки (вырез + обязательные отступы), см от левого края.
+   * Фиксированная геометрия модуля: не зависит от наполнения. Используется
+   * для отрисовки чаши и объёма коммуникаций — остатки секций за границей
+   * бутылочницы (deadRanges) тоже помечаются comms, но визуальную зону не
+   * расширяют.
+   */
+  zoneLeftCm: number;
+  zoneRightCm: number;
   /** Бутылочница запрошена, но её перегородку нельзя поставить (зона мойки). */
   bottleConflict: boolean;
+  /**
+   * Есть секция с полками/ящиками, которой нужна опора у края зоны, но
+   * перегородку поставить некуда (не хватает места). Такие полки/ящики
+   * запрещены: fail-closed в validation и UI.
+   */
+  supportConflict: boolean;
 }
 
 /** Геометрия мойки внутри корпуса. Все значения — в миллиметрах. */
@@ -697,8 +713,16 @@ export function sinkPartitionCount(
   row?: SinkRowContext,
   rules: SinkRules = SINK_RULES,
 ): number {
-  if (sinkFacadeCount(module, rules) === 3)
-    return threeFacadePartitionGapIndex(module.sinkPosition) >= 0 ? 1 : 0;
+  if (sinkFacadeCount(module, rules) === 3) {
+    // Конструктивная перегородка (дверной шов) + авто-перегородки у края
+    // зоны для секций с наполнением.
+    return sinkLayout(
+      { ...module, height: 0, depth: module.depth ?? 60 },
+      undefined,
+      row,
+      rules,
+    ).partitions.length;
+  }
   return autoPartitionSides(module, row, rules).length;
 }
 
@@ -1010,6 +1034,34 @@ export function autoPartitionSides(
 }
 
 /**
+ * Стороны зоны мойки, где секция с наполнением не имеет опоры. Полка или
+ * ящик опираются на перегородку либо боковину с ОБЕИХ сторон; край зоны
+ * коммуникаций опорой не считается. Секция слева от зоны → "left", справа →
+ * "right" (как в autoPartitionSides).
+ */
+function supportPartitionSides(
+  sections: SinkSectionLayout[],
+  cuts: SinkPartitionBox[],
+  widthCm: number,
+  rules: SinkRules,
+): ("left" | "right")[] {
+  const side = rules.sidePanel;
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.001;
+  const sides: ("left" | "right")[] = [];
+  for (const section of sections) {
+    if (section.comms) continue;
+    if (section.shelves <= 0 && section.drawers <= 0) continue;
+    const leftCut = cuts.some((cut) => near(cut.x + cut.width, section.x));
+    const rightCut = cuts.some((cut) => near(cut.x, section.x + section.width));
+    const atLeftPanel = section.x <= side + 0.001;
+    const atRightPanel = section.x + section.width >= widthCm - side - 0.001;
+    if (!leftCut && !atLeftPanel && !sides.includes("right")) sides.push("right");
+    if (!rightCut && !atRightPanel && !sides.includes("left")) sides.push("left");
+  }
+  return sides;
+}
+
+/**
  * Позиция авто-перегородки у указанной стороны зоны мойки: вплотную к краю
  * зоны (с косметическим зазором gap/2, где возможно), но так, чтобы
  * примыкающая секция хранения осталась ≥ minStorageSectionWidth.
@@ -1220,7 +1272,14 @@ export function sinkPartitionConflicts(
   rules: SinkRules = SINK_RULES,
 ): boolean {
   const width = snapSinkWidth(module.width, rules);
-  if (sinkFacadeCount(module, rules) !== 2) return false;
+  if (sinkFacadeCount(module, rules) === 3) {
+    return sinkLayout(
+      { ...module, height: 0, depth: module.depth ?? 60 },
+      undefined,
+      row,
+      rules,
+    ).supportConflict;
+  }
   if (!sinkPartitionAvailable(width, rules)) return false;
   const geom = sinkGeometry(module, row, rules);
   // С наполнением — по сторонам с полками/ящиками: если хотя бы одну
@@ -1439,6 +1498,10 @@ export function sinkLayout(
   const geom = sinkGeometry(module, row, rules);
   const zoneLeftCm = geom.zoneLeft / 10;
   const zoneRightCm = geom.zoneRight / 10;
+  // Для отрисовки чаши и объёма коммуникаций — зона строго внутри корпуса
+  // (за боковинами), независимо от наполнения и резов бутылочницы.
+  const visualZoneLeftCm = Math.max(side, zoneLeftCm);
+  const visualZoneRightCm = Math.min(width - side, zoneRightCm);
   const gapLeft = gaps?.left ?? rules.facadeEdgeGap;
   const gapRight = gaps?.right ?? rules.facadeEdgeGap;
 
@@ -1494,15 +1557,60 @@ export function sinkLayout(
         partitions.push({ ...ideal, conflict: true, structural: true });
       }
     }
-    const applied = applyBottleCut(
+    const storage = Array.isArray(module.sinkStorage)
+      ? module.sinkStorage
+      : [];
+    // Полка/ящик опираются на перегородку или боковину с ОБЕИХ сторон;
+    // край зоны коммуникаций опорой не является. Недостающую перегородку у
+    // края зоны добавляем вместе с наполнением — без наполнения её нет
+    // (partitions выводятся из layout, отдельно не хранятся).
+    const preliminary = applyBottleCut(
       width,
       geom,
       partitions,
       zoneLeftCm,
       zoneRightCm,
-      Array.isArray(module.sinkStorage) ? module.sinkStorage : [],
+      storage,
       rules,
     );
+    let supportConflict = false;
+    const supportPartitions: SinkPartitionBox[] = [];
+    for (const supportSide of supportPartitionSides(
+      preliminary.sections,
+      preliminary.cuts,
+      width,
+      rules,
+    )) {
+      const box = partitionBoxForSide(width, geom, supportSide, rules);
+      if (!box) {
+        // Опору поставить некуда — полки/ящики в этой секции запрещены.
+        supportConflict = true;
+        continue;
+      }
+      supportPartitions.push({
+        ...box,
+        conflict: intersectsZone(
+          box.x,
+          box.width,
+          geom.zoneLeft,
+          geom.zoneRight,
+        ),
+        structural: false,
+      });
+    }
+    partitions.push(...supportPartitions);
+    partitions.sort((a, b) => a.x - b.x);
+    const applied = supportPartitions.length
+      ? applyBottleCut(
+          width,
+          geom,
+          partitions,
+          zoneLeftCm,
+          zoneRightCm,
+          storage,
+          rules,
+        )
+      : preliminary;
     return {
       facades,
       partitionCount: partitions.length,
@@ -1520,7 +1628,10 @@ export function sinkLayout(
         rules,
       ),
       sectionCuts: applied.cuts,
+      zoneLeftCm: visualZoneLeftCm,
+      zoneRightCm: visualZoneRightCm,
       bottleConflict: applied.conflict,
+      supportConflict,
     };
   }
 
@@ -1597,7 +1708,10 @@ export function sinkLayout(
       rules,
     ),
     sectionCuts: applied.cuts,
+    zoneLeftCm: visualZoneLeftCm,
+    zoneRightCm: visualZoneRightCm,
     bottleConflict: applied.conflict,
+    supportConflict: false,
   };
 }
 
@@ -1647,6 +1761,14 @@ export function normalizeSinkModule(
       geom.maxOffset,
     );
     if (snapped !== module.sinkOffset) patch.sinkOffset = snapped;
+  }
+  // Трёхфасадная конструкция возможна только от threeDoorMinWidth. При
+  // уменьшении ширины sinkFacadeCount уже возвращает 2, но сохранённое
+  // значение осталось бы 3 → validation даёт ошибку «доступна от 100 см» и
+  // модуль целиком краснеет, хотя фактически фасадов два. Пересчёт — не
+  // ошибка: приводим сохранённое значение к фактическому.
+  if (module.sinkFacades === 3 && !sinkThreeDoorAvailable(module.width, rules)) {
+    patch.sinkFacades = 2;
   }
   const next = { ...module, ...patch };
   // Устаревшая опция перегородки: она — часть корпуса и вычисляется

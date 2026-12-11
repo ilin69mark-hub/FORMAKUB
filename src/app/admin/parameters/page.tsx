@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { formatDateTime } from "@/lib/format/date";
 
 import Link from "next/link";
 import { AlertTriangle, Search } from "lucide-react";
@@ -28,7 +29,7 @@ import {
 
 export const metadata: Metadata = {
   title: "01. Геометрия и параметры",
-  description: ADMIN_SECTIONS[1].description,
+  description: ADMIN_SECTIONS.find((s) => s.id === "parameters")!.description,
 };
 
 export const dynamic = "force-dynamic";
@@ -111,7 +112,7 @@ function DefinitionList({ parameter }: { parameter: AdminParameter }) {
     ["editableInAdmin", parameter.editableInAdmin ? "true" : "false"],
     ["sourceRef", <code key="source">{parameter.sourceRef}</code>],
     ["version", parameter.version],
-    ["updatedAt", parameter.updatedAt],
+    ["updatedAt", formatDateTime(parameter.updatedAt)],
     ["updatedBy", parameter.updatedBy],
   ];
 
@@ -242,7 +243,7 @@ export default async function AdminParametersPage({ searchParams }: PageProps) {
   return (
     <>
       <div className="mb-6 max-w-3xl">
-        <p className="eyebrow">01 / Calculation Admin</p>
+        <p className="eyebrow">Параметры</p>
         <h1 className="font-display mt-3 text-3xl leading-tight text-ink sm:text-4xl">
           Геометрия и параметры
         </h1>
@@ -276,9 +277,9 @@ export default async function AdminParametersPage({ searchParams }: PageProps) {
         )}
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <span className="chip chip-copper">Real data</span>
+        <span className="chip chip-copper">Реальные данные</span>
         <span className="chip">AdminParameter · CA-T-203</span>
-        <span className="chip">optimistic locking</span>
+        <span className="chip">оптимистичная блокировка</span>
         {!loadError ? (
           <span className="chip">
             Показано {filtered.length} из {items.length}

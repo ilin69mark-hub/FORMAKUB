@@ -159,6 +159,15 @@ describe("нижняя геометрия: независимость и ито�
     );
   });
 
+  it("выключение цоколя не меняет высоту ряда: корпус стоит на опорах", () => {
+    const base = config({ height: 85, plinthHeight: 10 });
+    const withoutPlinth: KitchenConfig = { ...base, plinth: false };
+    expect(kitchenLowerTotalHeightCm(withoutPlinth)).toBeCloseTo(
+      kitchenLowerTotalHeightCm(base),
+      6,
+    );
+  });
+
   it("2D-сцена отражает независимые высоты корпуса и цоколя", () => {
     const low = sceneHtml({ height: 70, plinthHeight: 10 });
     const highPlinth = sceneHtml({ height: 70, plinthHeight: 15 });
@@ -168,5 +177,38 @@ describe("нижняя геометрия: независимость и ито�
     expect(low).toContain("211 см");
     expect(highPlinth).toContain("216 см");
     expect(highBody).toContain("231 см");
+  });
+});
+
+describe("2D-сцена: цоколь и столешница", () => {
+  it("при выключенном цоколе рисуются ножки", () => {
+    const withoutPlinth = renderToStaticMarkup(
+      React.createElement(KitchenScene, {
+        config: { ...config(), plinth: false },
+        showDimensions: true,
+      }),
+    );
+    // Ножки: по фактическим позициям расчёта, высота = зона цоколя (10 см).
+    expect(withoutPlinth).toContain('height="10"');
+    expect(withoutPlinth).toContain('rx="0.2"');
+  });
+
+  it("столешница не наезжает на пенал: выступ только на открытых торцах", () => {
+    const withTall = renderToStaticMarkup(
+      React.createElement(KitchenScene, {
+        config: {
+          ...config(),
+          modules: [
+            makeKitchenModule("base", { id: "m-base", width: 80, height: 85 }),
+            makeKitchenModule("tall", { id: "m-tall", width: 60, height: 220 }),
+          ],
+        },
+        showDimensions: true,
+      }),
+    );
+    // Столешница первого модуля: слева выступ 0,8 см, справа — без выступа
+    // (сосед — пенал). MARGIN сцены 60 см: x = 60 − 0,8 = 59,2, ширина 80,8.
+    expect(withTall).toContain('x="59.2"');
+    expect(withTall).toContain('width="80.8"');
   });
 });

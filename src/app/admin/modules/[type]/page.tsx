@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { formatDateTime } from "@/lib/format/date";
 import { notFound } from "next/navigation";
 
+import { BackLink } from "@/components/admin/BackLink";
 import {
   WARDROBE_MODEL,
   getModuleComposition,
@@ -190,9 +192,9 @@ export default async function ModuleDetailPage({
   return (
     <main className="space-y-4">
       <header className="space-y-2">
-        <Link href="/admin/modules" className="link-line text-copper">
-          ← Мебельные модули
-        </Link>
+        <BackLink fallbackHref="/admin/modules" className="link-line text-copper">
+          ← Назад
+        </BackLink>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="eyebrow">Модуль кухни</p>
@@ -204,7 +206,7 @@ export default async function ModuleDetailPage({
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <span className="chip chip-copper">состав CONFIRMED</span>
+            <span className="chip chip-copper">состав подтверждён</span>
             <span className="chip">{composition.components.length} компонентов</span>
           </div>
         </div>
@@ -242,7 +244,7 @@ export default async function ModuleDetailPage({
         ) : null}
         {board.draft?.migration?.skipped.length ? (
           <div className="mt-3 rounded-xl border border-amber-700/20 bg-amber-500/8 px-4 py-2 text-[0.7rem] text-amber-950">
-            <p className="font-semibold">Не мигрировано (сохранено в migration report):</p>
+            <p className="font-semibold">Не мигрировано (сохранено в отчёте о миграции):</p>
             <ul className="mt-1 list-disc pl-4">
               {board.draft.migration.skipped.map((item) => (
                 <li key={item}>{item}</li>
@@ -336,7 +338,7 @@ export default async function ModuleDetailPage({
                   <span className="text-ink/45">
                     {version.status} · v{version.version} · строк {version.lines.length}
                     {version.publishedSeq ? ` · seq ${version.publishedSeq}` : ""}
-                    {version.publishedAt ? ` · ${version.publishedAt.slice(0, 16).replace("T", " ")}` : ""}
+                    {version.publishedAt ? ` · ${formatDateTime(version.publishedAt)}` : ""}
                   </span>
                 </li>
               ))}
@@ -500,15 +502,15 @@ function WardrobeCard() {
   return (
     <main className="space-y-4">
       <header className="space-y-2">
-        <Link href="/admin/modules" className="link-line text-copper">
-          ← Мебельные модули
-        </Link>
+        <BackLink fallbackHref="/admin/modules" className="link-line text-copper">
+          ← Назад
+        </BackLink>
         <p className="eyebrow">Конфигурация шкафа</p>
         <h1 className="font-display mt-2 text-3xl leading-tight">Шкаф</h1>
         <p className="mt-1 max-w-3xl text-[0.8rem] leading-relaxed text-ink/60">
           {WARDROBE_MODEL.note}
         </p>
-        <span className="chip chip-copper">CONFIRMED · не модульная система</span>
+        <span className="chip chip-copper">подтверждено · не модульная система</span>
       </header>
 
       <section className="card-surface px-5 py-5">

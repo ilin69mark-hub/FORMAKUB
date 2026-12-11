@@ -28,13 +28,14 @@ Classification: **CONFIRMED** / **IMPLEMENTED** / **MISSING** / **CONFLICT**.
 
 ## 2. Registry of all visual modules
 
-The 2D scene renders **8 kitchen module types** (all `KitchenModuleType` values).
+The 2D scene renders **9 kitchen module types** (all `KitchenModuleType` values).
 
 | UI name | ID/type | Zone | Confirmed geometry (cm) | Visual construction |
 |---|---|---|---|---|
 | Нижний шкаф | `base` | floor | W 40–120 (60), H 70–85 (85), D 40–dynamic (55.8) | 1–2 doors, shelves |
 | Модуль под мойку | `sink` | floor | W 40–120 (60), H 70–85 (85), D 40–dynamic (55.8) | 2–3 facade panels, sink sections, partitions, drawers/bottle |
 | Модуль под варочную панель | `hob` | floor | W 50–100 (60), H 70–85 (85), D 40–dynamic (55.8) | 1–2 doors, shelves, countertop cutout implied |
+| Варочная + духовка | `hobOven` | floor | W **60** (fixed), H 70–85 (85), D 55–dynamic (55.8) | vent strip 3 cm, oven glass 59.5 cm, reinforced shelf, pull-out drawer or blank front below |
 | Блок ящиков | `drawers` | floor | W 40–100 (60), H 70–85 (85), D 40–dynamic (55.8) | drawer fronts stack, handles |
 | Верхний шкаф | `wall` | upper | W 40–100 (60), H 60–140 (72), D 30–40 (35) | 1–2 doors, shelves, optional LED line |
 | Пенал | `tall` | floor | W 40–120 (60), H 200–277 (220), D 55–60 (60) | 1–2 doors, shelves, full-height body |
@@ -76,6 +77,15 @@ For the five lower modules, `D` is the carcass depth without back panel or facad
 - Calculation: body + facade + hinge/handle + hob cutout 2 800.
 - Missing BOM: hob cutout size, countertop cutout operation model, reinforcements.
 - **Same geometry as `base`/`sink` at 60×85 but different internal/cutout.**
+
+### 3.3a `hobOven` — Варочная + духовка
+
+- Standard 600 mm section: `minWidth = maxWidth = 60`, ширина в UI не настраивается; высота ряда 70–85 см.
+- Front stack from the top: vent gap 3 cm (20–40 mm), oven glass 595 mm, reinforced shelf (16 mm) behind the front top, furniture front below.
+- Fill under the oven (`hobOvenFill`): `drawer` — pull-out drawer (slides + soft-close when hinge=soft + handle, drawer-style handle on the 2D scene) or `blank` — fixed blind front (no hardware, no handle). Default is `drawer`.
+- Calculation: body + facade (only the furniture part, appliance glass excluded) + `kitchen.hobCutout` + `kitchen.ovenNiches` + `kitchen.ovenReinforcement` (+ drawer fittings for `drawer`); supports — heavy system, 4 legs, no anchors. No hinges: the module has no hinged doors.
+- The appliance itself is **never** a price line; no ХДФ back panel in the niche (air circulation).
+- Cross-limits: `hob + hobOven ≤ 1`, `oven + hobOven ≤ 1`; shelves/drawers fields fixed at 0.
 
 ### 3.4 `drawers` — Блок ящиков
 

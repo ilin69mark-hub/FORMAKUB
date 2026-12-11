@@ -7,6 +7,7 @@ import type {
   HandleType,
   KitchenModuleType,
 } from "@/lib/configurator/types";
+import { HOB_OVEN_SECTION_WIDTH_MM } from "@/lib/configurator/appliances";
 import { WARDROBE_PLINTH_HEIGHT_CM } from "@/lib/configurator/facade-geometry";
 
 export interface Finish {
@@ -14,7 +15,61 @@ export interface Finish {
   name: string;
   hex: string;
   accent?: string;
+  /** Превью реального декора (например, фото образца материала). */
+  swatchUrl?: string;
+  /** Скрыт из выбора (снятый цвет), но остаётся для старых проектов. */
+  hidden?: boolean;
 }
+
+/**
+ * Декоры ЛДСП из каталога ЛамПлит (Ультрадекор / Kronospan).
+ * Цвета — средние по образцу; для древесных декоров в 3D используется
+ * реальное фото текстуры. Цены пока базовые по ЛДСП.
+ */
+export const LAMPLIT_LDSP_FINISHES: Finish[] = [
+  { id: "lamplit-101sm", name: "Белый 101SM", hex: "#F2F0EB" },
+  { id: "lamplit-162pe", name: "Графит Серый 162PE", hex: "#5B595A" },
+  { id: "lamplit-112pe", name: "Серый 112PE", hex: "#C6CACB" },
+  { id: "lamplit-5981bs", name: "Кашемир 5981BS", hex: "#CCC3BA" },
+  {
+    id: "lamplit-3025pr",
+    name: "Дуб Сонома Светлый 3025PR",
+    hex: "#C1A890",
+    swatchUrl: "/textures/materials/lamplit-3025pr.jpg",
+  },
+  {
+    id: "lamplit-3356pr",
+    name: "Ясень Шимо Светлый 3356PR",
+    hex: "#B8AA9A",
+    swatchUrl: "/textures/materials/lamplit-3356pr.jpg",
+  },
+  {
+    id: "lamplit-3354pr",
+    name: "Венге Цаво 3354PR",
+    hex: "#1C140F",
+    swatchUrl: "/textures/materials/lamplit-3354pr.jpg",
+    hidden: true,
+  },
+  {
+    id: "lamplit-k003pw",
+    name: "Дуб Крафт Золотой K003PW",
+    hex: "#BA976C",
+    swatchUrl: "/textures/materials/lamplit-k003pw.jpg",
+  },
+  {
+    id: "lamplit-9459pr",
+    name: "Орех Экко 9459PR",
+    hex: "#673919",
+    swatchUrl: "/textures/materials/lamplit-9459pr.jpg",
+    hidden: true,
+  },
+  {
+    id: "lamplit-k001pw",
+    name: "Дуб Крафт Белый K001PW",
+    hex: "#E6DFD7",
+    swatchUrl: "/textures/materials/lamplit-k001pw.jpg",
+  },
+];
 
 export interface MaterialOption<T extends string> {
   id: T;
@@ -24,6 +79,8 @@ export interface MaterialOption<T extends string> {
   ratePerSqm?: number;
   ratePerLinearMeter?: number;
   finishes: Finish[];
+  /** Скрыт из выбора: материал выведен из палитры, но остаётся в данных. */
+  hidden?: boolean;
 }
 
 /** Столешница: материал + доступные толщины (мм) и стандартная толщина. */
@@ -58,10 +115,11 @@ export const BODY_MATERIALS: MaterialOption<BodyMaterialId>[] = [
     description: "Корпус ЛДСП 16 мм. Материал зафиксирован производственной моделью.",
     ratePerSqm: 5200,
     finishes: [
-      { id: "milk", name: "Молочный", hex: "#EAE4D9" },
+      { id: "milk", name: "Молочный", hex: "#EAE4D9", hidden: true },
       { id: "oak", name: "Светлый дуб", hex: "#D7C1A0" },
-      { id: "walnut", name: "Орех", hex: "#82634A" },
-      { id: "graphite", name: "Графит", hex: "#3B3B39" },
+      { id: "walnut", name: "Орех", hex: "#82634A", hidden: true },
+      { id: "graphite", name: "Графит", hex: "#3B3B39", hidden: true },
+      ...LAMPLIT_LDSP_FINISHES,
     ],
   },
 ];
@@ -72,11 +130,33 @@ export const BODY_MATERIALS: MaterialOption<BodyMaterialId>[] = [
  * Материалы и тарифы при этом остаются отдельными записями.
  */
 export const MDF_FACADE_FINISHES: Finish[] = [
-  { id: "milk", name: "Тёплый белый", hex: "#F0EBE2" },
-  { id: "sand", name: "Песок", hex: "#D4C2A8" },
-  { id: "olive", name: "Олива", hex: "#72775F" },
-  { id: "clay", name: "Терракота", hex: "#A67559" },
-  { id: "graphite", name: "Графит", hex: "#343431" },
+  { id: "graphite", name: "Графит", hex: "#343431", hidden: true },
+
+      { id: "lmdf-101sm", name: "Белый 0101SM", hex: "#F5F3EE" },
+      { id: "lmdf-oak", name: "Светлый дуб", hex: "#D7C1A0", swatchUrl: "/textures/materials/wood066-color.jpg" },
+      { id: "lmdf-162pe", name: "Графит Серый 162PE", hex: "#5B595A" },
+      { id: "lmdf-112pe", name: "Серый 112PE", hex: "#C6CACB" },
+      { id: "lmdf-3025pr", name: "Дуб Сонома Светлый 3025PR", hex: "#C1A890", swatchUrl: "/textures/materials/lamplit-3025pr.jpg" },
+      { id: "lmdf-3356pr", name: "Ясень Шимо Светлый 3356PR", hex: "#B8AA9A", swatchUrl: "/textures/materials/lamplit-3356pr.jpg" },
+      { id: "lmdf-snow", name: "Белый снег 8685 SM", hex: "#F7F5F0" },
+      { id: "lmdf-diamond", name: "Белый Бриллиант 8681 SM", hex: "#F2F1ED" },
+      { id: "lmdf-beige", name: "Бежевый 0522PE", hex: "#C8B9A6" },
+      { id: "lmdf-5981bs", name: "Кашемир 5981 BS", hex: "#CDC1BA" },
+      { id: "lmdf-096um", name: "Глиняный Серый 096 UM", hex: "#8B8580" },
+      { id: "lmdf-514um", name: "Слоновая кость 514 UM", hex: "#EFE7D8" },
+      { id: "lmdf-7045um", name: "Сатин 7045 UM", hex: "#D3CDC4" },
+      { id: "lmdf-7166ug", name: "Латте 7166 UG", hex: "#B7A48C" },
+      { id: "lmdf-macchiato", name: "Макиато", hex: "#A58D78" },
+      { id: "lmdf-smoky-green", name: "Дымчатый Зелёный", hex: "#7F8B7C" },
+      { id: "lmdf-twilight-blue", name: "Сумеречный Голубой", hex: "#718092" },
+      { id: "lmdf-anthracite", name: "Антрацит 0164PE", hex: "#3A3A3C" },
+      { id: "lmdf-grey-stone", name: "Серый камень 0112PE", hex: "#9A9894" },
+      { id: "lmdf-grey-slate", name: "Серый шифер 0171PE", hex: "#6E7275" },
+      { id: "lmdf-black", name: "Чёрный 0190PE", hex: "#1D1D1D" },
+      { id: "lmdf-k001", name: "Дуб Крафт Белый K001 PW", hex: "#E0DDD3", swatchUrl: "/textures/materials/lamplit-k001pw.jpg" },
+      { id: "lmdf-k002", name: "Дуб Крафт Серый K002 PW", hex: "#AD9C86", swatchUrl: "/textures/materials/lamplit-lmdf-k002.jpg" },
+      { id: "lmdf-k003", name: "Дуб Крафт Золотой K003 PW", hex: "#B9976C", swatchUrl: "/textures/materials/lamplit-k003pw.jpg" },
+      { id: "lmdf-k004", name: "Дуб Крафт Табачный K004 PW", hex: "#99765C", swatchUrl: "/textures/materials/lamplit-lmdf-k004.jpg" },
 ];
 
 export const FACADE_MATERIALS: FacadeMaterialOption[] = [
@@ -89,21 +169,26 @@ export const FACADE_MATERIALS: FacadeMaterialOption[] = [
     thicknesses: [16, 18],
     defaultThickness: 16,
     finishes: [
-      { id: "milk", name: "Молочный", hex: "#EFEAE1" },
-      { id: "sand", name: "Песочный", hex: "#D6C5AC" },
-      { id: "walnut", name: "Орех", hex: "#7D5C41" },
-      { id: "graphite", name: "Графит", hex: "#343431" },
+      { id: "milk", name: "Молочный", hex: "#EFEAE1", hidden: true },
+      { id: "sand", name: "Песочный", hex: "#D6C5AC", hidden: true },
+      { id: "walnut", name: "Орех", hex: "#7D5C41", hidden: true },
+      { id: "graphite", name: "Графит", hex: "#343431", hidden: true },
+      { id: "oak", name: "Светлый дуб", hex: "#D7C1A0" },
+      ...LAMPLIT_LDSP_FINISHES,
     ],
   },
   {
     id: "mdf",
-    name: "МДФ в эмали",
-    shortName: "МДФ эмаль",
-    description: "Матовые или сатиновые фасады с точным цветом. База для интегрированных ручек и фрезеровки.",
+    name: "МДФ",
+    shortName: "МДФ",
+    description: "МДФ: эмаль и ламинированные декоры Ultra M (ЛамПлит). База для интегрированных ручек и фрезеровки.",
     ratePerSqm: 8400,
     thicknesses: [16, 19, 22],
     defaultThickness: 19,
     finishes: MDF_FACADE_FINISHES,
+    /* Заглушён: в выборе остаются ЛДСП и МДФ ПВХ. Запись сохранена
+     * для будущего переиспользования под другой материал. */
+    hidden: true,
   },
   {
     id: "mdf_pvc",
@@ -158,29 +243,40 @@ export const LEGACY_FACADE_MATERIALS: FacadeMaterialOption[] = [
 
 export const COUNTERTOPS: CountertopOption[] = [
   {
-    id: "ldsp_hpl",
-    name: "ЛДСП + HPL",
-    shortName: "ЛДСП + HPL",
-    description: "Бюджетная и надёжная столешница. Практична для повседневной кухни.",
-    ratePerLinearMeter: 9500,
-    thicknesses: [26, 28, 38],
-    defaultThickness: 38,
-    finishes: [
-      { id: "light", name: "Светлый камень", hex: "#DDD8CF" },
-      { id: "dark", name: "Тёмный камень", hex: "#4A4B49" },
-    ],
-  },
-  {
     id: "compact_hpl",
-    name: "Compact HPL",
-    shortName: "Compact HPL",
-    description: "Тонкая и прочная плита. Подходит для минималистичных кухонь.",
+    name: "Столешницы Ультрадекор",
+    shortName: "Ультрадекор",
+    description: "Матовая столешница Ультрадекор 38 мм. Декоры ЛамПлит; цена базовая, прайс уточняется.",
     ratePerLinearMeter: 9500,
-    thicknesses: [6, 8, 10, 12, 13],
-    defaultThickness: 12,
+    thicknesses: [26, 38],
+    defaultThickness: 26,
     finishes: [
-      { id: "light", name: "Светлый камень", hex: "#DDD8CF" },
-      { id: "dark", name: "Тёмный камень", hex: "#4A4B49" },
+      {
+        id: "lamplit-ct-marble-white",
+        name: "Мрамор Марквина Белый",
+        hex: "#F6F5F1",
+        swatchUrl: "/textures/materials/lamplit-ct-2710_marble_white.jpg",
+      },
+      {
+        id: "lamplit-ct-cement-black",
+        name: "Цемент Чёрный",
+        hex: "#514A48",
+        swatchUrl: "/textures/materials/lamplit-ct-2600_cement_black.jpg",
+      },
+      {
+        id: "lamplit-ct-sonoma-light",
+        name: "Дуб Сонома светлый",
+        hex: "#C4AB93",
+        swatchUrl: "/textures/materials/lamplit-ct-3025_sonoma_light.jpg",
+      },
+      {
+        id: "lamplit-ct-azul-onyx",
+        name: "Азул Оникс",
+        hex: "#E9E9E8",
+        swatchUrl: "/textures/materials/lamplit-ct-509_azul_onyx.jpg",
+      },
+      { id: "light", name: "Светлый камень", hex: "#DDD8CF", hidden: true },
+      { id: "dark", name: "Тёмный камень", hex: "#4A4B49", hidden: true },
     ],
   },
   {
@@ -189,8 +285,8 @@ export const COUNTERTOPS: CountertopOption[] = [
     shortName: "Акрил",
     description: "Бесшовные стыки и ремонтопригодность. Возможны интегрированные мойки.",
     ratePerLinearMeter: 16800,
-    thicknesses: [12, 20, 30, 40],
-    defaultThickness: 20,
+    thicknesses: [30, 40],
+    defaultThickness: 30,
     finishes: [
       { id: "snow", name: "Снежный", hex: "#E4E2DB" },
       { id: "ash", name: "Пепельный", hex: "#B9B5AC" },
@@ -202,11 +298,11 @@ export const COUNTERTOPS: CountertopOption[] = [
     shortName: "Кварц",
     description: "Прочная поверхность с выразительным рисунком. Популярный выбор для современных кухонь.",
     ratePerLinearMeter: 22400,
-    thicknesses: [12, 20, 30],
+    thicknesses: [20, 30, 40],
     defaultThickness: 20,
     finishes: [
       { id: "calacatta", name: "Calacatta", hex: "#E8E6E0", accent: "#B8AFA4" },
-      { id: "graphite", name: "Графит", hex: "#484947" },
+      { id: "graphite", name: "Графит", hex: "#484947", hidden: true },
     ],
   },
   {
@@ -222,25 +318,15 @@ export const COUNTERTOPS: CountertopOption[] = [
       { id: "basalt", name: "Базальт", hex: "#454644" },
     ],
   },
-  {
-    id: "solid_wood",
-    name: "Массив дерева",
-    shortName: "Массив",
-    description: "Натуральный массив дерева. Тёплый вид, индивидуальная обработка.",
-    ratePerLinearMeter: 29400,
-    thicknesses: [27, 40],
-    defaultThickness: 40,
-    finishes: [
-      { id: "oak", name: "Дуб", hex: "#BB925F" },
-      { id: "walnut", name: "Орех", hex: "#6B4A33" },
-    ],
-  },
 ];
 
 /** Старые идентификаторы столешниц → новые (миграция сохранённых конфигураций). */
 export const COUNTERTOP_LEGACY_MAP: Record<string, CountertopId> = {
   laminate: "compact_hpl",
   stone: "porcelain",
+  /* Снятые с производства материалы: читаем старые проекты. */
+  ldsp_hpl: "compact_hpl",
+  solid_wood: "quartz",
 };
 
 /** Найти столешницу по идентификатору (включая устаревшие). */
@@ -393,7 +479,7 @@ export const KITCHEN_MODULES: Record<
   },
   hob: {
     label: "Модуль под варочную панель",
-    shortLabel: "Варочная",
+    shortLabel: "Плита",
     description: "Тумба с вырезом в столешнице под варочную поверхность.",
     zone: "floor",
     minWidth: 50,
@@ -408,6 +494,28 @@ export const KITCHEN_MODULES: Record<
     defaultShelves: 1,
     defaultDrawers: 0,
     basePrice: 10400,
+  },
+  hobOven: {
+    label: "Варочная + духовка",
+    shortLabel: "Плита + духовка",
+    description:
+      "Стандартный модуль 600 × 85 см: варочная панель в столешнице, под ней встроенный духовой шкаф, под духовкой — выдвижной ящик или глухой фасад. Габариты не настраиваются; сама техника в расчёт не входит.",
+    zone: "floor",
+    minWidth: HOB_OVEN_SECTION_WIDTH_MM / 10,
+    maxWidth: HOB_OVEN_SECTION_WIDTH_MM / 10,
+    defaultWidth: HOB_OVEN_SECTION_WIDTH_MM / 10,
+    // Высота ряда общая с тумбами: сверху вентзазор 20–40 мм + духовка 595 мм,
+    // снизу остаётся мебельный фронт.
+    minHeight: 70,
+    maxHeight: 85,
+    defaultHeight: 85,
+    minDepth: 55,
+    maxDepth: 58,
+    defaultDepth: 55.8,
+    // Наполнение фиксировано: ниша под духовку + усиленный горизонт под ней.
+    defaultShelves: 0,
+    defaultDrawers: 0,
+    basePrice: 11600,
   },
   drawers: {
     label: "Блок ящиков",
@@ -426,6 +534,82 @@ export const KITCHEN_MODULES: Record<
     defaultShelves: 0,
     defaultDrawers: 3,
     basePrice: 12100,
+  },
+  dishwasher: {
+    label: "Посудомоечная машина",
+    shortLabel: "ПММ",
+    description:
+      "Встраиваемая посудомоечная машина 45 или 60 см под столешницей. Считается только мебельный фасад; машина стоит на своих опорах.",
+    zone: "floor",
+    minWidth: 45,
+    maxWidth: 60,
+    defaultWidth: 60,
+    minHeight: 70,
+    maxHeight: 85,
+    defaultHeight: 85,
+    minDepth: 50,
+    maxDepth: 58,
+    defaultDepth: 55.8,
+    defaultShelves: 0,
+    defaultDrawers: 0,
+    basePrice: 0,
+  },
+  washingMachine: {
+    label: "Стиральная машина",
+    shortLabel: "Стиральная",
+    description:
+      "Встраиваемая стиральная машина 60 см под столешницей. Считается только мебельный фасад; машина стоит на своих опорах.",
+    zone: "floor",
+    minWidth: 60,
+    maxWidth: 60,
+    defaultWidth: 60,
+    minHeight: 70,
+    maxHeight: 85,
+    defaultHeight: 85,
+    minDepth: 50,
+    maxDepth: 58,
+    defaultDepth: 55.8,
+    defaultShelves: 0,
+    defaultDrawers: 0,
+    basePrice: 0,
+  },
+  underFridge: {
+    label: "Холодильник нижнего ряда",
+    shortLabel: "Холодильник",
+    description:
+      "Встраиваемый холодильник 60 см в нижнем ряду. Считается только мебельный фасад; холодильник стоит на своих опорах.",
+    zone: "floor",
+    minWidth: 60,
+    maxWidth: 60,
+    defaultWidth: 60,
+    minHeight: 70,
+    maxHeight: 85,
+    defaultHeight: 85,
+    minDepth: 50,
+    maxDepth: 58,
+    defaultDepth: 55.8,
+    defaultShelves: 0,
+    defaultDrawers: 0,
+    basePrice: 0,
+  },
+  waste: {
+    label: "Мусорный модуль",
+    shortLabel: "Мусор",
+    description:
+      "Модуль под мусорную корзину с выкатным механизмом: 1 или 2 контейнера. Корпус, фасад и механизм считаются полностью.",
+    zone: "floor",
+    minWidth: 40,
+    maxWidth: 60,
+    defaultWidth: 45,
+    minHeight: 70,
+    maxHeight: 85,
+    defaultHeight: 85,
+    minDepth: 40,
+    maxDepth: 58,
+    defaultDepth: 55.8,
+    defaultShelves: 0,
+    defaultDrawers: 0,
+    basePrice: 8200,
   },
   wall: {
     label: "Верхний шкаф",
@@ -500,8 +684,60 @@ export const KITCHEN_MODULES: Record<
     defaultDrawers: 0,
     basePrice: 5000,
   },
+  /*
+   * Г-образный угловой модуль (вид сверху): единый корпус, соединяющий две
+   * перпендикулярные стены. `width` — габарит вдоль основной стены,
+   * `cornerSide` — вдоль перпендикулярной (по умолчанию равен `width`).
+   * Считается как остальные модули: `basePrice` + корпус по площади
+   * (ширина × высота) × глубинный коэффициент. Вторая нога (`cornerSide`)
+   * отдельно не тарифицируется — это конструктивное расширение корпуса.
+   * Ставка-аналог нижнего шкафа; правится в админке.
+   */
+  corner: {
+    label: "Угловой модуль",
+    shortLabel: "Угол",
+    description:
+      "Единый Г-образный корпус в углу кухни: одна часть вдоль основной стены, вторая — вдоль перпендикулярной. Габариты настраиваются отдельно по каждой стене.",
+    zone: "floor",
+    minWidth: 60,
+    maxWidth: 200,
+    defaultWidth: 90,
+    minHeight: 70,
+    maxHeight: 85,
+    defaultHeight: 85,
+    minDepth: 40,
+    maxDepth: 58,
+    defaultDepth: 55.8,
+    defaultShelves: 1,
+    defaultDrawers: 0,
+    basePrice: 8200,
+  },
+  wallCorner: {
+    label: "Угловой верхний модуль",
+    shortLabel: "Угол верх",
+    description:
+      "Г-образный навесной корпус в углу кухни над перпендикулярными стенами.",
+    zone: "upper",
+    minWidth: 60,
+    maxWidth: 200,
+    defaultWidth: 90,
+    minHeight: 60,
+    maxHeight: 140,
+    defaultHeight: 72,
+    minDepth: 30,
+    maxDepth: 40,
+    defaultDepth: 35,
+    defaultShelves: 1,
+    defaultDrawers: 0,
+    basePrice: 6800,
+  },
 };
 
+/**
+ * Стили фасадов — исторический справочник админки.
+ * Наценки отменены: множитель у всех стилей 1 и в расчёте не участвует.
+ * Фасад всегда «Ровный» (поле facadeStyle остаётся для совместимости данных).
+ */
 export const FACADE_STYLES: {
   id: FacadeStyle;
   name: string;
@@ -518,13 +754,13 @@ export const FACADE_STYLES: {
     id: "shaker",
     name: "Рамочный",
     description: "Тонкая рамка вокруг полотна. Добавляет интерьеру мягкости и традиции.",
-    multiplier: 1.16,
+    multiplier: 1,
   },
   {
     id: "handleless",
     name: "Без ручек",
     description: "Профиль-ручка или push-to-open. Чистая плоскость фасада без выступающих деталей.",
-    multiplier: 1.08,
+    multiplier: 1,
   },
 ];
 
@@ -535,6 +771,11 @@ export const KITCHEN_LIMITS = {
   maxSinkModules: 1,
   maxHobModules: 1,
   maxOvenModules: 1,
+  /* Г-образный угол: не больше одного на зону (нижний/верхний ряд). */
+  maxCornerModules: 1,
+  /* Габарит углового модуля вдоль перпендикулярной стены, см. */
+  minCornerSide: 60,
+  maxCornerSide: 200,
   maxShelvesPerModule: 5,
   minDrawers: 2,
   maxDrawers: 4,
@@ -545,6 +786,12 @@ export const KITCHEN_LIMITS = {
   maxPlinthHeight: 15,
   defaultPlinthHeight: 10,
   wallGapAboveCountertop: 56,
+  /* Потолок и антресоль над верхним рядом. */
+  minCeilingHeight: 200,
+  maxCeilingHeight: 350,
+  defaultCeilingHeight: 250,
+  minMezzanineHeight: 20,
+  maxMezzanineShelves: 3,
 } as const;
 
 export const WARDROBE_LIMITS = {

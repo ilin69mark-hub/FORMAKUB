@@ -3,11 +3,18 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowUpRight, Check, Copy, Tag } from "lucide-react";
-import { PROMOS } from "@/content/pricing";
+import type { PromoDefinition } from "@/content/pricing";
 import { formatRub } from "@/lib/configurator/display";
 
-export function PromotionsSection() {
+/**
+ * D-5: промо приходят из опубликованной PricingVersion (props с сервера).
+ * Пустой список — безопасное состояние: секция не рендерится, content-seed
+ * не рекламируется как действующий.
+ */
+export function PromotionsSection({ promos }: { promos: PromoDefinition[] }) {
   const [copied, setCopied] = useState<string | null>(null);
+
+  if (promos.length === 0) return null;
 
   const copy = async (code: string) => {
     try {
@@ -53,7 +60,7 @@ export function PromotionsSection() {
           </div>
 
           <div className="relative mt-9 grid gap-3 md:grid-cols-3">
-            {PROMOS.map((promo, index) => {
+            {promos.map((promo, index) => {
               const destination = promo.appliesTo === "all" ? "kitchen" : promo.appliesTo[0];
               const max =
                 promo.maxDiscount != null

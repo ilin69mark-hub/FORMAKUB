@@ -155,7 +155,7 @@ describe("CA-T-304A: миграция моделей", () => {
     ) as Array<{ signedAdjustments?: Array<{ key: string; amount: number }> }>;
     const signed = versions[0]?.signedAdjustments ?? [];
     expect(signed).toEqual(
-      expect.arrayContaining([{ key: "plinth:ldsp:pvc04", amount: -120 }]),
+      expect.arrayContaining([{ key: "plinth:mdf:paint", amount: 700 }]),
     );
     expect(new Set(signed.map((item) => item.key)).size).toBe(signed.length);
   });

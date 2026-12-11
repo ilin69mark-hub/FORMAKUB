@@ -2,200 +2,176 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, Menu, Search, ShieldAlert, X } from "lucide-react";
+import { useEffect } from "react";
+import {
+  Bell,
+  FolderKanban,
+  Inbox,
+  LayoutDashboard,
+  Settings,
+  Store,
+  Tags,
+} from "lucide-react";
 
 import { Logo } from "@/components/ui/Logo";
 
-import { ADMIN_SECTIONS, groupSections, type AdminSection } from "./navigation";
+import { BackLink } from "./BackLink";
+import {
+  ADMIN_SECTIONS,
+  PRIMARY_SECTIONS,
+  type AdminSection,
+} from "./navigation";
+
+const ICONS: Record<string, React.ComponentType<{ size?: number; strokeWidth?: number }>> = {
+  overview: LayoutDashboard,
+  leads: Inbox,
+  projects: FolderKanban,
+  store: Store,
+  prices: Tags,
+  notifications: Bell,
+  system: Settings,
+};
+
+const PRICE_PATHS = [
+  "/admin/prices",
+  "/admin/hardware",
+  "/admin/lighting",
+  "/admin/production",
+  "/admin/modules",
+];
+
+const SYSTEM_PATHS = [
+  "/admin/system",
+  "/admin/versions",
+  "/admin/calculations",
+  "/admin/diagnostics",
+  "/admin/qa",
+  "/admin/data-sources",
+  "/admin/formulas",
+  "/admin/parameters",
+  "/admin/catalogs",
+  "/admin/rules",
+];
 
 function isActive(pathname: string, section: AdminSection): boolean {
   if (section.href === "/admin") return pathname === "/admin";
-  return pathname === section.href || pathname.startsWith(`${section.href}/`);
+  const paths =
+    section.id === "prices"
+      ? PRICE_PATHS
+      : section.id === "system"
+        ? SYSTEM_PATHS
+        : [section.href];
+  return paths.some(
+    (href) => pathname === href || pathname.startsWith(`${href}/`),
+  );
 }
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
 
   useEffect(() => {
-    if (!open) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
+    const root = document.documentElement;
+    const wasDark = root.classList.contains("dark");
+    root.classList.add("dark");
     return () => {
-      document.body.style.overflow = previous;
-      window.removeEventListener("keydown", onKey);
+      if (!wasDark) root.classList.remove("dark");
     };
-  }, [open]);
+  }, []);
 
-  const sections = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return ADMIN_SECTIONS;
-    return ADMIN_SECTIONS.filter(
+  const exact =
+    ADMIN_SECTIONS.find(
       (section) =>
-        section.index.includes(needle) ||
-        section.title.toLowerCase().includes(needle) ||
-        section.description.toLowerCase().includes(needle),
-    );
-  }, [query]);
+        section.href !== "/admin" &&
+        (pathname === section.href || pathname.startsWith(`${section.href}/`)),
+    ) ?? ADMIN_SECTIONS.find((section) => isActive(pathname, section));
+  const current = exact?.title ?? "Администрирование";
 
-  const nav = (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between px-5 pb-6 pt-6">
-        <Logo light />
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 text-cream/70 lg:hidden"
-          aria-label="Закрыть навигацию"
-        >
-          <X size={17} />
-        </button>
-      </div>
-
-      <div className="px-5 pb-5">
-        <span className="badge-demo badge-demo-light">Real data</span>
-        <p className="mt-3 text-[0.68rem] leading-relaxed text-cream/45">
-          Данные Calculation Admin из существующих сервисов и Storage Adapter.
-        </p>
-      </div>
-
-      <label className="mx-5 mb-4 flex items-center gap-2 rounded-full border border-white/12 bg-white/6 px-3.5 py-2.5 text-cream/60">
-        <Search size={14} className="shrink-0" />
-        <span className="sr-only">Поиск раздела</span>
-        <input
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Поиск раздела"
-          className="w-full bg-transparent text-[0.78rem] text-cream placeholder:text-cream/35 focus:outline-none"
-        />
-      </label>
-
-      <nav
-        className="flex-1 space-y-4 overflow-y-auto px-3 pb-6"
-        aria-label="Разделы Calculation Admin"
-      >
-        {groupSections(sections).map((group) => (
-          <div key={group.label} className="space-y-0.5">
-            <p className="px-3 pb-1 text-[0.56rem] font-bold uppercase tracking-[0.16em] text-cream/30">
-              {group.label}
-            </p>
-            {group.sections.map((section) => {
+  return (
+    <div className="min-h-screen bg-cream text-ink">
+      <script
+        dangerouslySetInnerHTML={{
+          __html: 'document.documentElement.classList.add("dark")',
+        }}
+      />
+      <div className="flex min-h-screen">
+        <aside className="sticky top-0 hidden h-screen w-[15.5rem] shrink-0 flex-col border-r border-ink/10 bg-cream/80 px-3 py-5 backdrop-blur-xl lg:flex">
+          <div className="px-2">
+            <Logo href="/admin" />
+          </div>
+          <nav className="mt-7 flex flex-1 flex-col gap-1" aria-label="Разделы админки">
+            {PRIMARY_SECTIONS.map((section) => {
+              const Icon = ICONS[section.id];
               const active = isActive(pathname, section);
               return (
                 <Link
                   key={section.id}
                   href={section.href}
-                  onClick={() => setOpen(false)}
-                  aria-current={active ? "page" : undefined}
-                  className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-[0.8rem] transition-colors ${
+                  className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[0.82rem] font-semibold transition-colors ${
                     active
-                      ? "bg-cream text-ink"
-                      : "text-cream/62 hover:bg-white/7 hover:text-cream"
+                      ? "bg-ink text-cream"
+                      : "text-ink/65 hover:bg-ink/5 hover:text-ink"
                   }`}
+                  aria-current={active ? "page" : undefined}
                 >
-                  <span
-                    className={`font-mono text-[0.62rem] tracking-widest ${
-                      active ? "text-copper" : "text-cream/30"
-                    }`}
-                  >
-                    {section.index}
-                  </span>
-                  <span className="font-medium leading-snug">{section.title}</span>
+                  {Icon ? <Icon size={17} strokeWidth={1.8} /> : null}
+                  {section.title}
                 </Link>
               );
             })}
-          </div>
-        ))}
-        {sections.length === 0 ? (
-          <p className="px-3 py-6 text-[0.75rem] text-cream/40">
-            Разделы не найдены.
+          </nav>
+          <p className="px-3 text-[0.66rem] leading-relaxed text-ink/35">
+            Рабочее пространство владельца. Технические страницы — в
+            «Настройках и системе».
           </p>
-        ) : null}
-      </nav>
+        </aside>
 
-      <div className="border-t border-white/10 px-5 py-5">
-        <Link
-          href="/"
-          className="flex items-center justify-between text-[0.72rem] font-semibold text-cream/55 transition-colors hover:text-cream"
-        >
-          Вернуться на сайт
-          <ArrowUpRight size={14} />
-        </Link>
-      </div>
-    </div>
-  );
-
-  return (
-    <div className="min-h-screen bg-cream text-ink">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[19rem] bg-ink lg:block">
-        {nav}
-      </aside>
-
-      {open ? (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <button
-            type="button"
-            aria-label="Закрыть навигацию"
-            onClick={() => setOpen(false)}
-            className="absolute inset-0 bg-ink/55 backdrop-blur-sm"
-          />
-          <aside className="absolute inset-y-0 left-0 w-[19rem] max-w-[86vw] bg-ink shadow-2xl">
-            {nav}
-          </aside>
-        </div>
-      ) : null}
-
-      <div className="lg:pl-[19rem]">
-        <header className="sticky top-0 z-30 border-b border-ink/10 bg-cream/88 backdrop-blur-xl">
-          <div className="mx-auto flex h-16 w-full max-w-[96rem] items-center justify-between gap-4 px-5 sm:px-8">
-            <div className="flex min-w-0 items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setOpen(true)}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-ink/12 bg-white/55 lg:hidden"
-                aria-label="Открыть навигацию"
-                aria-expanded={open}
-              >
-                <Menu size={18} />
-              </button>
-              <div className="min-w-0">
-                <p className="truncate text-[0.62rem] font-bold uppercase tracking-[0.18em] text-ink/42">
-                  Calculation Admin
-                </p>
-                <p className="truncate text-[0.82rem] font-semibold text-ink/78">
-                  {ADMIN_SECTIONS.find((section) => isActive(pathname, section))
-                    ?.title ?? "Раздел не найден"}
-                </p>
+        <div className="min-w-0 flex-1">
+          <header className="sticky top-0 z-30 border-b border-ink/10 bg-cream/92 text-ink backdrop-blur-xl">
+            <div className="flex h-16 items-center gap-4 px-5 sm:px-8">
+              <div className="shrink-0 lg:hidden">
+                <Logo href="/admin" />
               </div>
+              {pathname !== "/admin" ? (
+                <BackLink
+                  fallbackHref="/admin"
+                  className="rounded-full border border-ink/15 px-3 py-1.5 text-[0.72rem] font-medium text-ink/70 hover:bg-ink/5"
+                >
+                  ← Назад
+                </BackLink>
+              ) : null}
+              <span className="truncate text-[0.78rem] text-ink/50">{current}</span>
+              <Link
+                href="/admin/notifications"
+                className="ml-auto flex h-9 w-9 items-center justify-center rounded-full border border-ink/10 text-ink/60 transition-colors hover:bg-ink/5 hover:text-ink"
+                aria-label="Уведомления"
+              >
+                <Bell size={17} strokeWidth={1.8} />
+              </Link>
             </div>
+            <nav
+              className="flex gap-1 overflow-x-auto border-t border-ink/8 px-4 py-2 lg:hidden"
+              aria-label="Разделы админки"
+            >
+              {PRIMARY_SECTIONS.map((section) => {
+                const active = isActive(pathname, section);
+                return (
+                  <Link
+                    key={section.id}
+                    href={section.href}
+                    className={`shrink-0 rounded-full px-3 py-1.5 text-[0.72rem] font-semibold ${
+                      active ? "bg-ink text-cream" : "text-ink/60"
+                    }`}
+                  >
+                    {section.title}
+                  </Link>
+                );
+              })}
+            </nav>
+          </header>
 
-            <div className="flex items-center gap-2">
-              <span className="hidden items-center gap-1.5 rounded-full border border-emerald-700/20 bg-emerald-600/10 px-3 py-1.5 text-[0.62rem] font-bold uppercase tracking-[0.12em] text-emerald-900 sm:inline-flex">
-                <ShieldAlert size={13} />
-                RBAC
-              </span>
-              <span className="badge-demo">OIDC</span>
-            </div>
+          <div className="mx-auto w-full max-w-[96rem] px-5 pb-16 pt-6 sm:px-8">
+            {children}
           </div>
-        </header>
-
-        <div className="mx-auto w-full max-w-[96rem] px-5 pb-16 pt-6 sm:px-8">
-          <div className="mb-6 flex items-start gap-3 rounded-2xl border border-copper/25 bg-copper/8 px-4 py-3 text-[0.78rem] leading-relaxed text-ink/72">
-            <ShieldAlert size={17} className="mt-0.5 shrink-0 text-copper" />
-            <p>
-              Разделы подключены к существующим сервисам. Изменяющие операции
-              проходят серверные OIDC/RBAC, same-origin и rate-limit guards;
-              UI не заменяет серверные проверки.
-            </p>
-          </div>
-
-          {children}
         </div>
       </div>
     </div>

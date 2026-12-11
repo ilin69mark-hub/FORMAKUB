@@ -1,0 +1,77 @@
+[
+  {
+    "id": "rule-8bb789203930",
+    "name": "Правило",
+    "description": "Описание",
+    "category": "quantity",
+    "scope": "wardrobe",
+    "condition": {
+      "subject": "kind",
+      "operator": "equals",
+      "value": "wardrobe"
+    },
+    "assigns": "line:wardrobe.fittings",
+    "value": 2,
+    "valueType": "int",
+    "status": "draft",
+    "sourceRef": "src/x.ts",
+    "source": "owner_confirmed",
+    "affects": [
+      "quantity"
+    ],
+    "version": "1",
+    "createdAt": "2026-12-10T09:23:44.532Z",
+    "updatedAt": "2026-12-10T09:23:44.532Z",
+    "updatedBy": "admin-1"
+  },
+  {
+    "id": "rule-d82321e3a0c3",
+    "name": "Правило",
+    "description": "Описание",
+    "category": "quantity",
+    "scope": "wardrobe",
+    "condition": {
+      "subject": "kind",
+      "operator": "equals",
+      "value": "wardrobe"
+    },
+    "assigns": "line:wardrobe.fittings",
+    "value": 2,
+    "valueType": "int",
+    "status": "draft",
+    "sourceRef": "src/x.ts",
+    "source": "owner_confirmed",
+    "affects": [
+      "quantity"
+    ],
+    "version": "1",
+    "createdAt": "2026-12-10T09:23:44.582Z",
+    "updatedAt": "2026-12-10T09:23:44.582Z",
+    "updatedBy": "admin-1"
+  },
+  {
+    "id": "rule-8d0ee36e8bc7",
+    "name": "Правило",
+    "description": "Описание",
+    "category": "quantity",
+    "scope": "wardrobe",
+    "condition": {
+      "subject": "kind",
+      "operator": "equals",
+      "value": "wardrobe"
+    },
+    "assigns": "line:wardrobe.fittings",
+    "value": 2,
+    "valueType": "int",
+    "status": "draft",
+    "sourceRef": "src/x.ts",
+    "source": "owner_confirmed",
+    "affects": [
+      "quantity"
+    ],
+    "version": "1",
+    "createdAt": "2026-12-10T09:23:44.599Z",
+    "updatedAt": "2026-12-10T09:23:44.599Z",
+    "updatedBy": "admin-1"
+  }
+]

@@ -1,0 +1,16 @@
+Material textures — ambientCG (CC0 1.0 Universal).
+https://ambientcg.com/
+
+Assets:
+- Wood066 — https://ambientcg.com/view?id=Wood066
+- Marble012 — https://ambientcg.com/view?id=Marble012
+- Marble020 — https://ambientcg.com/view?id=Marble020
+- Marble016 — https://ambientcg.com/view?id=Marble016
+- WoodFloor040 — https://ambientcg.com/view?id=WoodFloor040 (floor/)
+
+License: CC0 1.0 Universal (public domain dedication).
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Files are 1K JPG derivatives (albedo/normal/roughness), resized/compressed
+for the web. Original assets are unchanged; color tint is applied in the
+configurator per finish.

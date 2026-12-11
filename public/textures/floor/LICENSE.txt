@@ -1,0 +1,11 @@
+WoodFloor040 (1K JPG) — ambientCG.
+Source: https://ambientcg.com/view?id=WoodFloor040
+License: CC0 1.0 Universal (public domain dedication).
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Files:
+- woodfloor040-color.jpg
+- woodfloor040-normal.jpg
+- woodfloor040-roughness.jpg
+
+Mirrored/tinted per floor decor in the configurator; original asset unchanged.

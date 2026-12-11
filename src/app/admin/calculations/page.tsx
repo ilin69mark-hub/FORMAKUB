@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { formatDateTime } from "@/lib/format/date";
 import Link from "next/link";
 
 import { ADMIN_SECTIONS } from "@/components/admin/navigation";
@@ -27,7 +28,7 @@ function formatMoney(value: number): string {
 
 function formatDate(value: string): string {
   if (value === "—") return value;
-  return `${value.slice(0, 16).replace("T", " ")} UTC`;
+  return formatDateTime(value);
 }
 
 interface PageProps {
@@ -59,7 +60,7 @@ export default async function CalculationsPage({ searchParams }: PageProps) {
   return (
     <>
       <div className="mb-6 max-w-3xl">
-        <p className="eyebrow">{ADMIN_SECTIONS.find((s) => s.id === "calculations")?.index} / Calculation Admin</p>
+        <p className="eyebrow">Инспектор расчётов</p>
         <h1 className="font-display mt-3 text-3xl leading-tight text-ink sm:text-4xl">
           {ADMIN_SECTIONS.find((s) => s.id === "calculations")?.title}
         </h1>
@@ -71,7 +72,7 @@ export default async function CalculationsPage({ searchParams }: PageProps) {
       </div>
 
       <div className="mb-3 flex flex-wrap gap-2">
-        <span className="chip chip-copper">read-only</span>
+        <span className="chip chip-copper">только чтение</span>
         <span className="chip">проектов: {projects.length}</span>
         <span className="chip">
           без rulesSnapshot: {projects.filter((project) => !project.rulesSnapshotId).length}

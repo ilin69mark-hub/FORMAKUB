@@ -3,6 +3,7 @@ import {
   normalizeKitchen,
   normalizeKitchenFacadeDepth,
 } from "@/lib/configurator/defaults";
+import { clampUpperWidths } from "@/lib/configurator/kitchenLayout";
 import { calculateBreakdown } from "@/lib/configurator/engine";
 import { toPriceBreakdown } from "@/lib/configurator/display-adapter";
 import { safeParseConfig, storedProjectSchema } from "@/lib/configurator/schema";
@@ -46,6 +47,14 @@ import {
   REQUEST_FINGERPRINT_VERSION,
   requestFingerprint,
 } from "./operation-fingerprint";
+import {
+  classifyEvent,
+  commercialBreakdownEquals,
+  configFingerprint,
+  currentRevision,
+  nextRevisionNumber,
+  normalizeConfigForFingerprint,
+} from "./project-revisions";
 
 function projectId(): string {
   const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -65,7 +74,13 @@ export interface OperationIssue {
 }
 
 export type OperationResult =
-  | { ok: true; project: StoredProject; replay: boolean }
+  | {
+      ok: true;
+      project: StoredProject;
+      replay: boolean;
+      /** Project Lifecycle: пересчёт не изменил коммерческий результат. */
+      noop?: boolean;
+    }
   | { ok: false; issues: OperationIssue[]; status?: number };
 
 function operationIssue(
@@ -334,6 +349,15 @@ function createHistoryEvent(input: {
   projectId: string;
   operationId: string;
   reason: ProjectPriceHistory["reason"];
+  /** Project Lifecycle: тип записи (ADR Rev.3). */
+  kind?: ProjectPriceHistory["kind"];
+  /** Только для `config_revision` (≥ 1, уникален в проекте). */
+  revisionNumber?: number;
+  /** Только для `config_revision`: неизменяемый снимок конфигурации. */
+  config?: FurnitureConfig;
+  configFingerprint?: string;
+  /** OQ-12: стабильные id строк breakdown (в порядке lines). */
+  lineIds?: string[];
   fromPriceVersionId: string | null;
   toPriceVersionId: string;
   schemaVersion: number;
@@ -351,6 +375,15 @@ function createHistoryEvent(input: {
     projectId: input.projectId,
     operationId: input.operationId,
     reason: input.reason,
+    ...(input.kind === undefined ? {} : { kind: input.kind }),
+    ...(input.revisionNumber === undefined
+      ? {}
+      : { revisionNumber: input.revisionNumber }),
+    ...(input.config === undefined ? {} : { config: input.config }),
+    ...(input.configFingerprint === undefined
+      ? {}
+      : { configFingerprint: input.configFingerprint }),
+    ...(input.lineIds === undefined ? {} : { lineIds: input.lineIds }),
     fromPriceVersionId: input.fromPriceVersionId,
     toPriceVersionId: input.toPriceVersionId,
     schemaVersion: input.schemaVersion,
@@ -482,6 +515,11 @@ export async function saveProject(input: {
         projectId: id,
         operationId,
         reason: "create",
+        kind: "config_revision",
+        revisionNumber: 1,
+        config: request.config,
+        configFingerprint: configFingerprint(request.config),
+        lineIds: calculated.breakdown.lines.map((line) => line.id),
         fromPriceVersionId: null,
         toPriceVersionId: priceVersion,
         schemaVersion: request.schemaVersion,
@@ -514,6 +552,320 @@ export async function saveProject(input: {
       return {
         items: [...items, stored].slice(-2000),
         result: { ok: true, project: stored, replay: false },
+      };
+    },
+  );
+}
+
+export interface SaveProjectRevisionInput {
+  projectId: string;
+  config: FurnitureConfig;
+  /**
+   * Обязателен по смыслу (OQ-3): `null` не позволяет обойти optimistic
+   * concurrency и приводит к `409 REVISION_CONFLICT`.
+   */
+  expectedRevisionId: string | null;
+  operationId: string;
+}
+
+export type SaveProjectRevisionResult =
+  | {
+      ok: true;
+      project: StoredProject;
+      revisionId: string;
+      revisionNumber: number;
+      replay: boolean;
+      noop: boolean;
+    }
+  | {
+      ok: false;
+      issues: OperationIssue[];
+      status?: number;
+      /** Для `409 REVISION_CONFLICT`: актуальная ревизия проекта. */
+      currentRevisionId?: string;
+    };
+
+function revisionConflict(currentRevisionId: string): SaveProjectRevisionResult {
+  return {
+    ok: false,
+    issues: [
+      {
+        code: "REVISION_CONFLICT",
+        path: "expectedRevisionId",
+        message:
+          "Проект изменён в другой вкладке или на другом устройстве. Загрузите актуальную версию перед сохранением.",
+      },
+    ],
+    status: 409,
+    currentRevisionId,
+  };
+}
+
+function replayRevision(
+  stored: StoredProject,
+  event: ProjectPriceHistory,
+  fingerprint: string,
+): SaveProjectRevisionResult {
+  if (
+    event.requestFingerprint !== fingerprint ||
+    event.requestFingerprintVersion !== REQUEST_FINGERPRINT_VERSION
+  ) {
+    return {
+      ok: false,
+      issues: [
+        {
+          code: "IDEMPOTENCY_CONFLICT",
+          path: "Idempotency-Key",
+          message: "ключ идемпотентности уже использован с другим содержимым запроса",
+        },
+      ],
+      status: 409,
+    };
+  }
+  const physical =
+    classifyEvent(event) === "config_revision" &&
+    typeof event.revisionNumber === "number"
+      ? event
+      : undefined;
+  const revision = currentRevision(stored);
+  return {
+    ok: true,
+    /*
+     * F-15: возвращаем текущее состояние проекта (консистентные config/price),
+     * а не снимок старого события. `revisionId` остаётся идентификатором
+     * фактически применённой операции.
+     */
+    project: stored,
+    revisionId: physical ? physical.id : revision.id,
+    revisionNumber: physical ? (physical.revisionNumber ?? 0) : revision.revisionNumber,
+    replay: true,
+    noop: false,
+  };
+}
+
+/**
+ * `PATCH /api/projects/[id]` — сохранение изменённой конфигурации как новой
+ * `config_revision` (ADR §10.3).
+ *
+ * Вне транзакции выполняются DataResolver + Engine; проверка
+ * `expectedRevisionId`, no-op по `configFingerprint`, назначение
+ * `revisionNumber` и обе записи (ревизия + проект) — внутри **одного**
+ * `updateCollection` (ADR §11).
+ */
+export async function saveProjectRevision(
+  input: SaveProjectRevisionInput,
+): Promise<SaveProjectRevisionResult> {
+  const operationId = input.operationId.trim();
+  if (operationId.length === 0) {
+    return operationIssue(
+      "IDEMPOTENCY_KEY_REQUIRED",
+      "Idempotency-Key",
+      "operationId обязателен",
+      400,
+    );
+  }
+
+  /*
+   * OQ-2 / §5.3: сначала валидация **исходных** сохраняемых полей (как в
+   * POST), затем нормализация только для fingerprint. Иначе недопустимое
+   * значение (например, mdf/18 мм) молча «исправлялось» бы до проверки.
+   */
+  const sourceConfig: FurnitureConfig = {
+    ...input.config,
+    bodyMaterial: FIXED_BODY_MATERIAL_ID,
+  };
+  if (isLegacyFacadeMaterial(sourceConfig.facadeMaterial)) {
+    return operationIssue(
+      "CONFIG_INVALID",
+      "facadeMaterial",
+      LEGACY_FACADE_BLOCK_MESSAGE,
+      422,
+    );
+  }
+  const configIssues = validateConfig(sourceConfig);
+  if (!isConfigValid(configIssues)) {
+    return {
+      ok: false,
+      issues: validationIssues(configIssues),
+      status: 422,
+    };
+  }
+  const config = normalizeConfigForFingerprint(sourceConfig);
+  const fingerprint = configFingerprint(config);
+
+  const current = await getProject(input.projectId);
+  if (current.status === "not_found") {
+    return operationIssue("PROJECT_NOT_FOUND", "projectId", "проект не найден", 404);
+  }
+  if (current.status === "quarantined") {
+    return operationIssue("PROJECT_QUARANTINED", "projectId", current.reason, 409);
+  }
+  if (current.status === "unsupported") {
+    return operationIssue("PROJECT_UNSUPPORTED", "projectId", current.reason, 422);
+  }
+
+  const existingEvent = findHistoryEvent(current.project, operationId);
+  if (existingEvent) {
+    return replayRevision(current.project, existingEvent, fingerprint);
+  }
+
+  /*
+   * Состав ревизии — существующий pin проекта (ADR-07/§13.1): новая
+   * конфигурация проверяется против того состава, на котором проект основан.
+   * Pin не подменяется текущим и не переписывает прошлые события.
+   * Если pin нет — состав не резолвится (как POST без явного compositionVersionId).
+   */
+  const projectCompositionId = current.project.compositionVersionId;
+  let resolution;
+  try {
+    resolution = await resolveCalculationInputs({
+      operation: "create",
+      config,
+      schemaVersion: SUPPORTED_SCHEMA_VERSION,
+      ...(projectCompositionId
+        ? { compositionVersionId: projectCompositionId }
+        : {}),
+    });
+  } catch (error) {
+    return operationIssue(
+      "CALCULATION_INPUTS_FAILED",
+      "inputs",
+      error instanceof Error ? error.message : String(error),
+      500,
+    );
+  }
+  if (!resolution.ok) {
+    return { ok: false, issues: resolverIssues(resolution.issues), status: 422 };
+  }
+
+  const calculated = await calculatePriceFromInputs(resolution.value.request, {
+    compositionPreflight: resolution.value.compositionPreflight,
+  });
+  if (!calculated.ok) {
+    return { ok: false, issues: calculated.issues, status: 422 };
+  }
+
+  const now = new Date().toISOString();
+  const request = resolution.value.request;
+  const compositionTrace = calculated.compositionTrace
+    ? (toCompositionTraceSnapshot(calculated.compositionTrace, now) ?? undefined)
+    : undefined;
+
+  return updateCollection<StoredProject, SaveProjectRevisionResult>(
+    "projects.json",
+    (items) => {
+      const index = items.findIndex((item) => item.id === input.projectId);
+      if (index < 0) {
+        return {
+          items,
+          result: operationIssue(
+            "PROJECT_NOT_FOUND",
+            "projectId",
+            "проект не найден",
+            404,
+          ),
+        };
+      }
+
+      const stored = items[index]!;
+      const replayEvent = findHistoryEvent(stored, operationId);
+      if (replayEvent) {
+        return {
+          items,
+          result: replayRevision(stored, replayEvent, fingerprint),
+        };
+      }
+
+      const revision = currentRevision(stored);
+      if (
+        input.expectedRevisionId === null ||
+        input.expectedRevisionId !== revision.id
+      ) {
+        return { items, result: revisionConflict(revision.id) };
+      }
+
+      // OQ-2/OQ-3: идентичная конфигурация — no-op, ревизия не создаётся.
+      if (revision.configFingerprint === fingerprint) {
+        return {
+          items,
+          result: {
+            ok: true,
+            project: stored,
+            revisionId: revision.id,
+            revisionNumber: revision.revisionNumber,
+            replay: false,
+            noop: true,
+          },
+        };
+      }
+
+      // Pin состава не должен измениться между чтением и записью.
+      if (
+        (stored.compositionVersionId ?? null) !==
+        (projectCompositionId ?? null)
+      ) {
+        return {
+          items,
+          result: operationIssue(
+            "COMPOSITION_PIN_CHANGED",
+            "compositionVersionId",
+            "состав проекта изменён во время сохранения; повторите попытку",
+            409,
+          ),
+        };
+      }
+
+      const revisionNumber = nextRevisionNumber(stored.priceHistory);
+      const history = createHistoryEvent({
+        projectId: stored.id,
+        operationId,
+        // `reason` — обязательное legacy-поле; тип записи задаёт `kind`.
+        reason: "create",
+        kind: "config_revision",
+        revisionNumber,
+        config,
+        configFingerprint: fingerprint,
+        lineIds: calculated.breakdown.lines.map((line) => line.id),
+        fromPriceVersionId: stored.priceVersion ?? null,
+        toPriceVersionId: request.inputs.priceSnapshot.priceVersion,
+        schemaVersion: request.schemaVersion,
+        oldPrice: stored.price.total,
+        newPrice: calculated.price.total,
+        breakdown: calculated.price,
+        ...(resolution.value.compositionVersionId
+          ? { compositionVersionId: resolution.value.compositionVersionId }
+          : {}),
+        ...(compositionTrace ? { compositionTrace } : {}),
+        fingerprint,
+        computedAt: now,
+      });
+
+      const updated: StoredProject = {
+        ...stored,
+        config,
+        schemaVersion: request.schemaVersion,
+        calcVersion: BUILD_CALC_VERSION,
+        priceVersion: request.inputs.priceSnapshot.priceVersion,
+        ...(resolution.value.compositionVersionId
+          ? { compositionVersionId: resolution.value.compositionVersionId }
+          : {}),
+        price: calculated.price,
+        priceHistory: [...(stored.priceHistory ?? []), history],
+        updatedAt: now,
+      };
+
+      const nextItems = [...items];
+      nextItems[index] = updated;
+      return {
+        items: nextItems,
+        result: {
+          ok: true,
+          project: updated,
+          revisionId: history.id,
+          revisionNumber,
+          replay: false,
+          noop: false,
+        },
       };
     },
   );
@@ -696,10 +1048,35 @@ export async function recalculateProject(
       }
 
       const oldPrice = stored.price.total;
+      const nextPriceVersionId = request.inputs.priceSnapshot.priceVersion;
+      /*
+       * Project Lifecycle (ADR §13.1, OQ-1): no-op по полному коммерческому
+       * breakdown. Если результат и версия прайса не изменились — событие не
+       * создаётся и проект не переписывается.
+       */
+      const previousLineIds =
+        stored.priceHistory?.[stored.priceHistory.length - 1]?.lineIds;
+      const nextLineIds = calculated.breakdown.lines.map((line) => line.id);
+      if (
+        (stored.priceVersion ?? null) === nextPriceVersionId &&
+        commercialBreakdownEquals(
+          stored.price,
+          calculated.price,
+          previousLineIds,
+          nextLineIds,
+        )
+      ) {
+        return {
+          items,
+          result: { ok: true, project: stored, replay: false, noop: true },
+        };
+      }
       const history = createHistoryEvent({
         projectId: stored.id,
         operationId,
         reason: "manual_recalc",
+        kind: "price_event",
+        lineIds: calculated.breakdown.lines.map((line) => line.id),
         fromPriceVersionId: stored.priceVersion ?? null,
         toPriceVersionId: request.inputs.priceSnapshot.priceVersion,
         schemaVersion: request.schemaVersion,
@@ -1021,7 +1398,7 @@ export async function getProject(id: string): Promise<ProjectReadResult> {
     // мягкая ветка: неизвестные поля не отбрасываются молча (§12 S8),
     // решение о совместимости принимает validateConfig.
     const strict = safeParseConfig(migrated.config);
-    const config: FurnitureConfig = strict.success
+    const parsedConfig: FurnitureConfig = strict.success
       ? strict.data.kind === "kitchen"
         ? // CA-T-513: старые проекты не содержат facadeThickness; после
           // Zod-default подбираем допустимую толщину и глубину корпуса.
@@ -1030,6 +1407,13 @@ export async function getProject(id: string): Promise<ProjectReadResult> {
       : migrated.config.kind === "kitchen"
         ? normalizeKitchen(migrated.config)
         : migrated.config;
+    // Стиль фасада больше не влияет: старые проекты читаются как «Ровный».
+    // Остальная нормализация — как раньше (без миграции сохранённых данных).
+    const flatStyle: FurnitureConfig = { ...parsedConfig, facadeStyle: "flat" };
+    const config: FurnitureConfig =
+      flatStyle.kind === "kitchen"
+        ? clampUpperWidths(flatStyle).config
+        : flatStyle;
     const issues = validateConfig(config);
     if (!isConfigValid(issues)) {
       return {

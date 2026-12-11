@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { BackLink } from "@/components/admin/BackLink";
 import { diagnoseProjectRules } from "@/lib/admin/rules-diagnostics";
 
 export const dynamic = "force-dynamic";
@@ -22,14 +22,17 @@ export default async function ProjectRulesDiagnosticsPage({
         <p className="text-sm text-neutral-600">
           Статус: {diagnosis.status}. {diagnosis.reason}
         </p>
-        <Link href="/admin/rules/diagnostics" className="text-sm underline">
-          ← Диагностика
-        </Link>
+        <BackLink
+          fallbackHref="/admin/rules/diagnostics"
+          className="text-sm underline"
+        >
+          ← Назад
+        </BackLink>
       </header>
 
       <section className="grid gap-2 text-sm md:grid-cols-2">
         <p>Тип: {diagnosis.kind ?? "—"}</p>
-        <p>Закреплённый снимок: {diagnosis.pinnedSnapshotId ?? "нет (legacy)"}</p>
+        <p>Закреплённый снимок: {diagnosis.pinnedSnapshotId ?? "нет (устаревший снимок)"}</p>
         <p>Активный снимок: {diagnosis.activeSnapshotId ?? "нет"}</p>
         <p>Обязательных норм не найдено: {diagnosis.missingRequiredRuleIds.length}</p>
       </section>
@@ -63,8 +66,8 @@ export default async function ProjectRulesDiagnosticsPage({
               <th className="p-2">Версия</th>
               <th className="p-2">Статус</th>
               <th className="p-2">Источник</th>
-              <th className="p-2">assigns</th>
-              <th className="p-2">CalculationLineId</th>
+              <th className="p-2">назначение (assigns)</th>
+              <th className="p-2">ID строки расчёта</th>
             </tr>
           </thead>
           <tbody>

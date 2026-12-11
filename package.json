@@ -10,20 +10,27 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "audit:local": "npm run typecheck && npm run lint && npm run test",
+    "audit:live": "FORMAKUB_LIVE_AUDIT=1 vitest run src/lib/admin/live-audit.script.test.ts --reporter=verbose",
     "preflight": "node scripts/deploy-preflight.mjs",
     "restore-drill": "node scripts/restore-drill.mjs",
     "smoke:browser": "bash scripts/run-browser-smoke.sh"
   },
   "dependencies": {
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
     "lucide-react": "^1.62.0",
-    "next": "16.4.3",
+    "next": "16.4.6",
+    "nodemailer": "^7.0.13",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "three": "^0.187.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^26.6.5",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "eslint": "^9.39.5",

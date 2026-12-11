@@ -87,7 +87,7 @@ export function RetryJobDialog({
         <div className="fixed inset-0 z-50">
           <button
             type="button"
-            aria-label="Закрыть retry"
+            aria-label="Закрыть окно повтора"
             className="absolute inset-0 bg-ink/55 backdrop-blur-sm"
             onClick={() => (pending ? undefined : setOpen(false))}
           />

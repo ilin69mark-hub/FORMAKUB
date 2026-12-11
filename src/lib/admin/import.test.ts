@@ -26,6 +26,7 @@ import {
   LED_STRIPS,
 } from "@/content/lighting";
 import { buildImportSpec, importPriceItems } from "./import";
+import { isFacadeOnlyAppliance } from "@/lib/configurator/appliances";
 import { validateDraftVersion } from "./pricing";
 import type { ActorContext } from "./parameters";
 import { MAP_ROWS } from "./dependency-map";
@@ -85,27 +86,27 @@ describe("CA-516-02: legacy-материалы не попадают в импо
 });
 
 describe("спецификация импорта (§4: реестр цен)", () => {
-  it("spec 93 + excluded 21 = позиции content; исключения — rules/promos/дельта/allowance", () => {
+  it("spec 97 + excluded 16 = позиции content; исключения — rules/promos/дельта/allowance", () => {
     const spec = buildImportSpec();
 
-    // §4 заявляет 118 позиций; фактический content даёт 111: группировка
-    // №60–72 в §4 нумерует 13 позиций при 10 rateDelta в PLINTH_MATERIALS
-    // (расхождение документа зафиксировано в отчёте CA-T-208).
-    expect(spec.entries.length).toBe(93);
-    expect(spec.excluded.length).toBe(21);
-    expect(spec.entries.length + spec.excluded.length).toBe(114);
+    // §4 заявляет 118 позиций; фактический content (с углами) даёт 109:
+    // группировка №60–72 в §4 нумерует 13 позиций при 10 rateDelta в
+    // PLINTH_MATERIALS (расхождение документа зафиксировано в CA-T-208).
+    expect(spec.entries.length).toBe(97);
+    expect(spec.excluded.length).toBe(16);
+    expect(spec.entries.length + spec.excluded.length).toBe(113);
 
     const reasons = spec.excluded.map((item) => item.reason);
     expect(reasons.filter((r) => r.includes("PricingVersion.rules")).length).toBe(7);
     expect(reasons.filter((r) => r.includes("PricingVersion.promos")).length).toBe(3);
-    expect(spec.excluded.filter((e) => e.sourceRef.includes("rateDelta")).length).toBe(10);
+    expect(spec.excluded.filter((e) => e.sourceRef.includes("rateDelta")).length).toBe(5);
     expect(
       reasons.filter((r) => r.includes("№7")).length,
     ).toBe(1);
 
     // Уникальность идентификаторов и источников.
-    expect(new Set(spec.entries.map((e) => e.id)).size).toBe(93);
-    expect(new Set(spec.entries.map((e) => e.sourceRef)).size).toBe(93);
+    expect(new Set(spec.entries.map((e) => e.id)).size).toBe(97);
+    expect(new Set(spec.entries.map((e) => e.sourceRef)).size).toBe(97);
 
     const bodyIds = spec.entries
       .map((entry) => entry.id)
@@ -130,15 +131,15 @@ describe("спецификация импорта (§4: реестр цен)", (
 });
 
 describe("импорт реальных определений (CA-T-208)", () => {
-  it("импорт: 93 определения, значения снимка — из реального content", async () => {
+  it("импорт: 97 определений, значения снимка — из реального content", async () => {
     const report = await importPriceItems(ACTOR);
 
     expect(report.conflicts).toEqual([]);
-    expect(report.specTotal).toBe(93);
-    expect(report.imported.length).toBe(93);
+    expect(report.specTotal).toBe(97);
+    expect(report.imported.length).toBe(97);
 
     const items = readJson<Array<{ id: string }>>(priceItemsPath());
-    expect(items.length).toBe(93);
+    expect(items.length).toBe(97);
 
     // Сверка сумм с реальными источниками (тест читает content напрямую).
     expect(amountOf("kitchen.shelf")).toBe(PRICING.kitchen.shelf);
@@ -158,7 +159,7 @@ describe("импорт реальных определений (CA-T-208)", () =
 
     // Черновик: правила §8.7 и промокоды — из content.
     const version = draft()!;
-    expect(version.id).toBe("price-demo-2026-01");
+    expect(version.id).toBe(`price-${PRICING.version}`);
     const rules = readJson<Record<string, unknown>[]>(versionsPath())[0]!.rules;
     expect(rules).toMatchObject({
       rounding: PRICING.rounding,
@@ -215,13 +216,13 @@ describe("импорт реальных определений (CA-T-208)", () =
     const second = await importPriceItems(ACTOR);
 
     expect(second.imported).toEqual([]);
-    expect(second.unchanged.length).toBe(93);
+    expect(second.unchanged.length).toBe(97);
     expect(second.conflicts).toEqual([]);
     expect(second.snapshot).toEqual({
-      versionId: "price-demo-2026-01",
+      versionId: `price-${PRICING.version}`,
       created: false,
       updated: false,
-      entries: 90,
+      entries: 94,
     });
     expect(bytes(priceItemsPath())).toBe(itemsBefore);
     expect(bytes(versionsPath())).toBe(versionsBefore);
@@ -230,7 +231,7 @@ describe("импорт реальных определений (CA-T-208)", () =
 });
 
 describe("draft PricingVersion.snapshot", () => {
-  it("состав снимка — ровно active ∧ used (90 из 93)", async () => {
+  it("состав снимка — ровно active ∧ used (92 из 95)", async () => {
     await importPriceItems(ACTOR);
 
     const items = readJson<Array<{ id: string; status: string; usage: string }>>(
@@ -244,7 +245,7 @@ describe("draft PricingVersion.snapshot", () => {
     const version = draft()!;
     const actual = version.snapshot.map((entry) => entry.priceItemId).sort();
     expect(actual).toEqual(expected);
-    expect(actual.length).toBe(90);
+    expect(actual.length).toBe(94);
 
     // Мёртвые (unused) в снимке отсутствуют (S-01).
     for (const dead of PERMANENTLY_UNUSED) {
@@ -394,11 +395,11 @@ describe("связи priceRef (R-15): без подбора по amount", () => 
   it("контентные пресеты без priceRef → unresolved; amount-совпадение не создаёт связь", async () => {
     const report = await importPriceItems(ACTOR);
 
-    // 8 пресетов KITCHEN_MODULES — без priceRef в источнике.
+    // 12 пресетов KITCHEN_MODULES — без priceRef в источнике.
     const contentUnresolved = report.links.unresolved.filter((link) =>
       link.preset.startsWith("kitchen:"),
     );
-    expect(contentUnresolved.length).toBe(8);
+    expect(contentUnresolved.length).toBe(12);
     expect(contentUnresolved.every((link) => link.reason.includes("priceRef"))).toBe(true);
 
     // basePrice «Бутылочница» = 5000 = PRICING.kitchen.bottleRack →
@@ -462,7 +463,7 @@ describe("аудит импорта", () => {
     expect(diagnostic.result).toBe("ok");
     const created = events.find((event) => event.action === "pricing.create")!;
     expect(created.entityType).toBe("pricingVersion");
-    expect(created.entityId).toBe("price-demo-2026-01");
+    expect(created.entityId).toBe(`price-${PRICING.version}`);
 
     await importPriceItems(ACTOR);
     expect(readJson<unknown[]>(auditPath()).length).toBe(2);
@@ -627,6 +628,9 @@ function buildExpectedFromContent(): Map<string, ExpectedEntry> {
   );
   for (const key of Object.keys(KITCHEN_MODULES)) {
     const preset = KITCHEN_MODULES[key as keyof typeof KITCHEN_MODULES];
+    // Пресеты без тарифа (basePrice = 0) не создают PriceItem, кроме
+    // facade-only техники: ей нужен priceRef для контракта расчёта.
+    if (preset.basePrice <= 0 && !isFacadeOnlyAppliance(key)) continue;
     add(
       `kitchen.module.${key}.basePrice`,
       preset.basePrice,
@@ -681,14 +685,14 @@ function compareSnapshot(
 }
 
 describe("P2-QA-001: полная сверка draft snapshot с src/content (AUDIT-P2-003)", () => {
-  it("все 90 элемент: id и amount из источников, единственность, полнота, sourceRef сохранён", async () => {
+  it("все 94 элементов: id и amount из источников, единственность, полнота, sourceRef сохранён", async () => {
     await importPriceItems(ACTOR);
 
     const expected = buildExpectedFromContent();
-    expect(expected.size).toBe(90); // контроль состава оракула (93 − 3 unused)
+    expect(expected.size).toBe(94); // контроль состава оракула (97 − 3 unused)
 
     const snapshot = draft()!.snapshot as Array<{ priceItemId: string; amount: number }>;
-    expect(snapshot.length).toBe(90);
+    expect(snapshot.length).toBe(94);
     // Полная сверка: пропусков, лишних, дублей и расхождений сумм нет.
     expect(compareSnapshot(snapshot, expected)).toEqual([]);
 
@@ -718,14 +722,14 @@ describe("P2-QA-001: полная сверка draft snapshot с src/content (AU
     const spec = buildImportSpec();
     const excludedRefs = new Set(spec.excluded.map((entry) => entry.sourceRef));
 
-    // Ни один исключённый sourceRef не входит в ожидаемые 90.
+    // Ни один исключённый sourceRef не входит в ожидаемые 88.
     for (const [id, want] of expected) {
       expect(excludedRefs.has(want.sourceRef), id).toBe(false);
     }
     // Причины исключения §5 задания присутствуют и не «требуются» снимком.
     expect(expected.has("kitchen.countertopDepthAllowance")).toBe(false);
     expect([...expected.values()].some((want) => want.sourceRef.includes("rateDelta"))).toBe(false);
-    expect([...excludedRefs].filter((ref) => ref.includes("rateDelta")).length).toBe(10);
+    expect([...excludedRefs].filter((ref) => ref.includes("rateDelta")).length).toBe(5);
     expect([...excludedRefs].some((ref) => ref.includes("countertopDepthAllowance"))).toBe(true);
     expect([...excludedRefs].filter((ref) => ref.includes("PROMOS.")).length).toBe(PROMOS.length);
     expect(
@@ -739,8 +743,8 @@ describe("P2-QA-001: полная сверка draft snapshot с src/content (AU
       ).length,
     ).toBe(7); // 7 правил §8.7 (rounding, minOrder, complexity×2, bodyDepth×2, bodyFactor)
 
-    // Контроль состава: 93 импортируемых − 3 unused = 90 элемент снимка.
-    expect(spec.entries.length - SNAPSHOT_DEAD.size).toBe(90);
+    // Контроль состава: 97 импортируемых − 3 unused = 94 элементов снимка.
+    expect(spec.entries.length - SNAPSHOT_DEAD.size).toBe(94);
     const snapshotIds = new Set(
       (draft()!.snapshot as Array<{ priceItemId: string }>).map((entry) => entry.priceItemId),
     );
@@ -756,7 +760,7 @@ describe("P2-QA-001: диагностика сверки (негативные �
     }));
   }
 
-  it("корректный snapshot (все 90) → пустой список расхождений", () => {
+  it("корректный snapshot (все 88) → пустой список расхождений", () => {
     expect(compareSnapshot(validSnapshot(), buildExpectedFromContent())).toEqual([]);
   });
 
@@ -819,15 +823,15 @@ function auditEvents(): Array<{ action: string; entityId: string; newValue?: Rec
 /** Общая проверка данных после (возможно) конкурентных запусков. */
 async function expectIntactImport(): Promise<void> {
   const items = readJson<Array<{ id: string }>>(priceItemsPath());
-  expect(items.length).toBe(93);
-  expect(new Set(items.map((item) => item.id)).size).toBe(93);
+  expect(items.length).toBe(97);
+  expect(new Set(items.map((item) => item.id)).size).toBe(97);
 
   const snapshot = draft()!.snapshot as Array<{ priceItemId: string; amount: number }>;
-  expect(snapshot.length).toBe(90);
-  expect(new Set(snapshot.map((entry) => entry.priceItemId)).size).toBe(90);
+  expect(snapshot.length).toBe(94);
+  expect(new Set(snapshot.map((entry) => entry.priceItemId)).size).toBe(94);
 
   // Целостность §8.3 подтверждается валидацией, а не только длиной массива.
-  const validation = await validateDraftVersion("price-demo-2026-01");
+  const validation = await validateDraftVersion(`price-${PRICING.version}`);
   expect(validation.passed).toBe(true);
 }
 
@@ -835,7 +839,7 @@ describe("P2-QA-002: конкурентный импорт (AUDIT-P2-004)", () =
   // Три изолированных повтора (своя temp-директория у каждого it) —
   // проверка стабильности результата без случайных задержек.
   it.each([1, 2, 3])(
-    "параллельные запуски %i: 93/90 без дублей, отчёты согласованы с состоянием",
+    "параллельные запуски %i: 97/94 без дублей, отчёты согласованы с состоянием",
     async () => {
       const reports = await Promise.all([
         importPriceItems(ACTOR),
@@ -844,10 +848,10 @@ describe("P2-QA-002: конкурентный импорт (AUDIT-P2-004)", () =
 
       // 1-2) Оба вызова завершились по контракту (отчёт, не исключение).
       for (const report of reports) {
-        expect(report.specTotal).toBe(93);
+        expect(report.specTotal).toBe(97);
         expect(report.conflicts).toEqual([]);
-        expect(report.imported.length + report.unchanged.length).toBe(93);
-        expect(report.snapshot?.entries).toBe(90);
+        expect(report.imported.length + report.unchanged.length).toBe(97);
+        expect(report.snapshot?.entries).toBe(94);
         // 8) Заявленные id существуют в фактическом состоянии хранилища.
         const actualIds = new Set(
           readJson<Array<{ id: string }>>(priceItemsPath()).map((item) => item.id),
@@ -862,7 +866,7 @@ describe("P2-QA-002: конкурентный импорт (AUDIT-P2-004)", () =
 
   it("повторные импорты идемпотентны: 1-й → 2-й → 3-й без изменений и дублей", async () => {
     const first = await importPriceItems(ACTOR);
-    expect(first.imported.length).toBe(93);
+    expect(first.imported.length).toBe(97);
     const itemsAfterFirst = bytes(priceItemsPath());
     const versionsAfterFirst = bytes(versionsPath());
     const auditAfterFirst = bytes(auditPath());
@@ -870,15 +874,15 @@ describe("P2-QA-002: конкурентный импорт (AUDIT-P2-004)", () =
     for (let run = 2; run <= 3; run++) {
       const repeat = await importPriceItems(ACTOR);
       expect(repeat.imported, `запуск ${run}`).toEqual([]);
-      expect(repeat.unchanged.length, `запуск ${run}`).toBe(93);
+      expect(repeat.unchanged.length, `запуск ${run}`).toBe(97);
       expect(bytes(priceItemsPath()), `запуск ${run}`).toBe(itemsAfterFirst);
       expect(bytes(versionsPath()), `запуск ${run}`).toBe(versionsAfterFirst);
       expect(bytes(auditPath()), `запуск ${run}`).toBe(auditAfterFirst);
     }
 
     const items = readJson<Array<{ id: string }>>(priceItemsPath());
-    expect(items.length).toBe(93);
-    expect(new Set(items.map((item) => item.id)).size).toBe(93);
+    expect(items.length).toBe(97);
+    expect(new Set(items.map((item) => item.id)).size).toBe(97);
   });
 
   it("аудит конкурентного запуска: один факт создания draft → одно pricing.create", async () => {
@@ -890,16 +894,16 @@ describe("P2-QA-002: конкурентный импорт (AUDIT-P2-004)", () =
     // и то же создание (ложное дублирование факта).
     const creations = events.filter((event) => event.action === "pricing.create");
     expect(creations.length).toBe(1);
-    expect(creations[0]?.entityId).toBe("price-demo-2026-01");
+    expect(creations[0]?.entityId).toBe(`price-${PRICING.version}`);
 
     // Контракт P2-FIX-002: по одному diagnostic.run на каждый из двух
     // конкурентных вызовов; payload отражает ФАКТ каждого вызова —
-    // первый импортировал 93, второй (после замка) — 0.
+    // первый импортировал 97, второй (после замка) — 0.
     const diagnostics = events.filter((event) => event.action === "diagnostic.run");
     expect(diagnostics.length).toBe(2);
     expect(
       diagnostics.map((event) => event.newValue?.imported).sort((a, b) => Number(a) - Number(b)),
-    ).toEqual([0, 93]);
+    ).toEqual([0, 97]);
     expect(
       diagnostics.filter(
         (event) => event.newValue !== undefined && event.newValue.createdVersion !== undefined,

@@ -1,7 +1,8 @@
 "use client";
 
 import type { FurnitureConfig, FurnitureType } from "./types";
-import { normalizeKitchen } from "./defaults";
+import { clampUpperWidths } from "./kitchenLayout";
+import { normalizeConfig } from "./defaults";
 import { safeParseConfig } from "./schema";
 
 const VERSION = "v1";
@@ -86,9 +87,11 @@ export function loadLocalDraft(type: FurnitureType): FurnitureConfig | null {
     const parsed = safeParseConfig(JSON.parse(raw));
     if (!parsed.success) return null;
     if (parsed.data.kind !== type) return null;
-    return parsed.data.kind === "kitchen"
-      ? normalizeKitchen(parsed.data)
-      : parsed.data;
+    // Нормализация: стиль фасада — «Ровный», верхний ряд не заезжает на пенал.
+    const normalized = normalizeConfig(parsed.data);
+    return normalized.kind === "kitchen"
+      ? clampUpperWidths(normalized).config
+      : normalized;
   } catch {
     return null;
   }

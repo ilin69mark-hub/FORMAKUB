@@ -3,6 +3,7 @@ import {
   defaultDressingRoom,
   defaultKitchen,
   defaultWardrobe,
+  makeKitchenModule,
 } from "./defaults";
 import { safeParseConfig } from "./schema";
 import {
@@ -18,6 +19,60 @@ describe("kitchen validation", () => {
     const issues = validateKitchen(defaultKitchen());
     expect(isConfigValid(issues)).toBe(true);
     expect(getFurnitureErrors(issues)).toHaveLength(0);
+  });
+
+  it("accepts a pannal-constrained narrow upper module", () => {
+    const config = {
+      ...defaultKitchen(),
+      modules: [
+        makeKitchenModule("base", { id: "b-1", width: 60, height: 85 }),
+        makeKitchenModule("tall", { id: "tall", width: 60, height: 220 }),
+        makeKitchenModule("wall", { id: "w-1", width: 40, height: 72 }),
+        makeKitchenModule("wall", { id: "w-2", width: 20, height: 72 }),
+      ],
+    };
+    const issues = validateKitchen(config);
+    expect(
+      issues.some((issue) => issue.path === "modules.w-2.width"),
+    ).toBe(false);
+  });
+
+  it("встроенная вытяжка проходит только с шириной 60 см", () => {
+    const hoodConfig = (width: number, shelves = 0) => ({
+      ...defaultKitchen(),
+      modules: [
+        makeKitchenModule("base", { id: "b-1", width: 60, height: 85 }),
+        makeKitchenModule("tall", { id: "tall", width: 60, height: 220 }),
+        makeKitchenModule("wall", {
+          id: "hood",
+          width,
+          height: 72,
+          builtInHood: true,
+          shelves,
+        }),
+      ],
+    });
+
+    expect(
+      validateKitchen(hoodConfig(60)).some(
+        (issue) => issue.path === "modules.hood.width",
+      ),
+    ).toBe(false);
+    for (const width of [59, 61]) {
+      const issues = validateKitchen(hoodConfig(width));
+      expect(
+        issues.some(
+          (issue) =>
+            issue.path === "modules.hood.width" &&
+            issue.message.includes("60"),
+        ),
+      ).toBe(true);
+    }
+    expect(
+      validateKitchen(hoodConfig(60, 2)).some(
+        (issue) => issue.path === "modules.hood.shelves",
+      ),
+    ).toBe(true);
   });
 
   it("allows tall modules to differ from the base row height", () => {
@@ -55,14 +110,14 @@ describe("kitchen validation", () => {
     expect(issues.some((issue) => issue.message.includes("один модуль под мойку"))).toBe(true);
   });
 
-  it("rejects push-to-open with a protruding handle", () => {
+  it("per-module push-to-open совместим с ручками на других модулях", () => {
     const issues = validateKitchen({
       ...defaultKitchen(),
       pushToOpen: true,
       handle: "bar",
     });
 
-    expect(issues.some((issue) => issue.path === "handle")).toBe(true);
+    expect(issues.some((issue) => issue.path === "handle")).toBe(false);
   });
 
   it("marks a historical glass facade as unavailable for new configurations", () => {
@@ -106,10 +161,10 @@ describe("kitchen validation", () => {
     expect(issues.some((issue) => issue.message.includes("ширина кухни"))).toBe(false);
   });
 
-  it("ships a kitchen with an LDSP + HPL 38 mm worktop and a 10 cm plinth", () => {
+  it("ships a kitchen with a Compact HPL 26 mm worktop and a 10 cm plinth", () => {
     const config = defaultKitchen();
-    expect(config.countertop).toBe("ldsp_hpl");
-    expect(config.countertopThickness).toBe(38);
+    expect(config.countertop).toBe("compact_hpl");
+    expect(config.countertopThickness).toBe(26);
     expect(config.plinthHeight).toBe(10);
   });
 });

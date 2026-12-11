@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { ArrowUpRight, Menu, X } from "lucide-react";
 import { NAV_LINKS, SITE } from "@/content/site";
 import { Logo } from "@/components/ui/Logo";
+import { CartLink } from "@/components/site/CartLink";
+import { ThemeToggle } from "@/components/site/ThemeToggle";
 
 export function Header() {
   const pathname = usePathname();
@@ -57,7 +59,7 @@ export function Header() {
           <Logo />
 
           <nav className="hidden items-center gap-1 lg:flex" aria-label="Основная навигация">
-            {NAV_LINKS.slice(0, 5).map((link) => (
+            {NAV_LINKS.slice(0, 6).map((link) => (
               <Link
                 key={`${link.href}-${link.label}`}
                 href={link.href}
@@ -71,6 +73,8 @@ export function Header() {
           </nav>
 
           <div className="flex items-center gap-2.5">
+            <CartLink />
+            <ThemeToggle />
             {SITE.contacts.phone ? (
               <a
                 href={`tel:${SITE.contacts.phone.replace(/[^\d+]/g, "")}`}

@@ -1,0 +1,17 @@
+[
+  {
+    "id": "batch-publish-price-demo-2026-01",
+    "priceVersionId": "price-demo-2026-01",
+    "trigger": "publish",
+    "status": "completed_with_errors",
+    "totalCount": 200,
+    "pendingCount": 0,
+    "runningCount": 0,
+    "completedCount": 0,
+    "failedCount": 200,
+    "skippedCount": 0,
+    "startedAt": "2026-11-19T10:33:40.069Z",
+    "finishedAt": "2026-11-19T15:52:40.020Z",
+    "createdBy": "worker-recovery"
+  }
+]

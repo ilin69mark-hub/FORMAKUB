@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: {
-    default: "Calculation Admin",
-    template: "%s — Calculation Admin",
+    default: "Администрирование расчётов",
+    template: "%s — Администрирование расчётов",
   },
   robots: {
     index: false,

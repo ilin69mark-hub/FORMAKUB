@@ -13,7 +13,7 @@ export default function AdminFormulasPage() {
   return (
     <>
       <div className="mb-8 max-w-3xl">
-        <p className="eyebrow">08 / Calculation Admin</p>
+        <p className="eyebrow">Формулы</p>
         <h1 className="font-display mt-3 text-3xl leading-tight text-ink sm:text-4xl">
           Формулы
         </h1>
@@ -42,7 +42,7 @@ export default function AdminFormulasPage() {
           <p className="text-[0.62rem] font-bold uppercase tracking-[0.16em] text-ink/42">
             Режим
           </p>
-          <p className="mt-2 text-xl font-semibold text-ink">read-only</p>
+          <p className="mt-2 text-xl font-semibold text-ink">только чтение</p>
         </div>
       </div>
 

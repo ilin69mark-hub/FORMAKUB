@@ -13,6 +13,12 @@ import { Faq } from "@/components/site/Faq";
 import { FinalCta } from "@/components/site/FinalCta";
 import { FAQ_ITEMS } from "@/content/faq";
 import { SITE } from "@/content/site";
+import { getSitePromotions } from "@/lib/site/promotions";
+
+// D-5: промоакции читаются из опубликованной PricingVersion при рендере;
+// ISR-обновление, чтобы публикация/снятие промо в Admin отражалось на сайте
+// без пересборки (см. src/lib/site/promotions.ts).
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: "Кухни и корпусная мебель на заказ по индивидуальным размерам",
@@ -35,7 +41,10 @@ const faqSchema = {
   })),
 };
 
-export default function HomePage() {
+export default async function HomePage() {
+  // D-5: единственный источник показываемых промо — опубликованная
+  // PricingVersion; нет опубликованной версии → секция не рендерится.
+  const promos = await getSitePromotions();
   return (
     <>
       <Hero />
@@ -46,7 +55,7 @@ export default function HomePage() {
       <ProjectsShowcase />
       <Advantages />
       <ReviewsSection />
-      <PromotionsSection />
+      <PromotionsSection promos={promos} />
       <PaymentDelivery />
       <Faq />
       <FinalCta />

@@ -16,6 +16,7 @@ import {
   listPriceItems,
   markPermanentlyUnused,
   restorePriceItem,
+  returnPriceItemToCalculation,
   setPriceItemUsage,
   updatePriceItem,
 } from "./price-items";
@@ -74,6 +75,30 @@ function priceItem(overrides: Record<string, unknown> = {}): Record<string, unkn
 
 function seed(items: Record<string, unknown>[]): void {
   writeJson(priceItemsPath(), items);
+}
+
+function fullVersion(
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    id: "price-2026.11.1",
+    label: "Прайс",
+    status: "published",
+    snapshot: [{ priceItemId: "kitchen.hingePerDoor", amount: 390 }],
+    rules: {
+      rounding: 100,
+      minOrder: 45000,
+      complexityPerExtraModule: 0.02,
+      complexityMax: 1.12,
+    },
+    promos: [],
+    baseSchema: 1,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    createdBy: "seed",
+    publishedAt: "2026-01-02T00:00:00.000Z",
+    publishedBy: "seed",
+    ...overrides,
+  };
 }
 
 function deadItem(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -345,15 +370,21 @@ describe("4 мёртвых поля (§4 аудита, OI-054)", () => {
 });
 
 describe("архивирование (§6.4)", () => {
-  it("используемая ставка (usage=used) не архивируется: archived+used → отказ, без журнала", async () => {
+  it("используемая ставка архивируется с атомарным usage=unused (решение владельца)", async () => {
     seed([priceItem()]);
 
-    await expect(archivePriceItem("kitchen.hingePerDoor", ACTOR, TOKEN)).rejects.toThrow(
-      /archived\+used/,
-    );
+    const archived = await archivePriceItem("kitchen.hingePerDoor", ACTOR, TOKEN);
+    expect(archived.status).toBe("archived");
+    expect(archived.usage).toBe("unused");
 
-    expect(readJson<Record<string, unknown>[]>(priceItemsPath())[0]?.status).toBe("active");
-    expect(await listPriceItemHistory("kitchen.hingePerDoor")).toEqual([]);
+    const stored = readJson<Record<string, unknown>[]>(priceItemsPath())[0];
+    expect(stored?.status).toBe("archived");
+    expect(stored?.usage).toBe("unused");
+
+    const history = await listPriceItemHistory("kitchen.hingePerDoor");
+    expect(history.length).toBe(1);
+    expect(history[0]?.oldValue).toEqual({ status: "active", usage: "used" });
+    expect(history[0]?.newValue).toEqual({ status: "archived", usage: "unused" });
   });
 
   it("архивирование блокируется ссылками ModulePreset.priceRef и CatalogItem.priceRefs", async () => {
@@ -399,8 +430,8 @@ describe("архивирование (§6.4)", () => {
 
     const history = await listPriceItemHistory("kitchen.hingePerDoor");
     expect(history.length).toBe(1);
-    expect(history[0]?.oldValue).toEqual({ status: "active" });
-    expect(history[0]?.newValue).toEqual({ status: "archived" });
+    expect(history[0]?.oldValue).toEqual({ status: "active", usage: "unused" });
+    expect(history[0]?.newValue).toEqual({ status: "archived", usage: "unused" });
 
     await expect(archivePriceItem("kitchen.hingePerDoor", ACTOR, TOKEN)).rejects.toThrow(
       /уже в архиве/,
@@ -408,7 +439,7 @@ describe("архивирование (§6.4)", () => {
     expect((await listPriceItemHistory("kitchen.hingePerDoor")).length).toBe(1);
   });
 
-  it("CA-516-02: ставка из published snapshot не архивируется и остаётся читаемой", async () => {
+  it("ставка из published snapshot архивируется, published-файл не меняется", async () => {
     seed([priceItem({ usage: "unused" })]);
     writeJson(versionsPath(), [
       {
@@ -419,29 +450,36 @@ describe("архивирование (§6.4)", () => {
     ]);
     const before = readFileSync(versionsPath(), "utf8");
 
-    await expect(archivePriceItem("kitchen.hingePerDoor", ACTOR, TOKEN)).rejects.toThrow(
-      /опубликованные версии прайса \(price-published-1\)/,
-    );
-
-    expect((await getPriceItem("kitchen.hingePerDoor"))?.status).toBe("active");
-    expect(await listPriceItemHistory("kitchen.hingePerDoor")).toEqual([]);
+    const archived = await archivePriceItem("kitchen.hingePerDoor", ACTOR, TOKEN);
+    expect(archived.status).toBe("archived");
+    expect(archived.usage).toBe("unused");
+    expect((await getPriceItem("kitchen.hingePerDoor"))?.status).toBe("archived");
     expect(readFileSync(versionsPath(), "utf8")).toBe(before);
   });
 
-  it("архив работает вне draft: файл версий не читается и не изменяется", async () => {
+  it("архивирование исключает ставку из draft, published не трогает", async () => {
     seed([priceItem({ usage: "unused" })]);
     writeJson(versionsPath(), [
+      {
+        id: "price-published-1",
+        status: "published",
+        snapshot: [{ priceItemId: "kitchen.hingePerDoor", amount: 390 }],
+      },
       {
         id: "price-draft-1",
         status: "draft",
         snapshot: [{ priceItemId: "kitchen.hingePerDoor", amount: 390 }],
       },
     ]);
-    const before = readFileSync(versionsPath(), "utf8");
 
     const archived = await archivePriceItem("kitchen.hingePerDoor", ACTOR, TOKEN);
     expect(archived.status).toBe("archived");
-    expect(readFileSync(versionsPath(), "utf8")).toBe(before);
+
+    const versions = readJson<Array<{ id: string; snapshot: unknown[] }>>(
+      versionsPath(),
+    );
+    expect(versions[0]?.snapshot).toHaveLength(1);
+    expect(versions[1]?.snapshot).toHaveLength(0);
   });
 
   it("архивирование с несовпадающей меткой → конфликт, без данных и журнала", async () => {
@@ -503,6 +541,105 @@ describe("возврат из архива (§6.4)", () => {
     await expect(restorePriceItem("kitchen.hingePerDoor", ACTOR, TOKEN)).rejects.toThrow(
       /не в архиве/,
     );
+  });
+});
+
+describe("возврат в расчёт (return-to-calculation)", () => {
+  it("archived → active+used, сумма в draft; без публикации", async () => {
+    seed([priceItem({ status: "archived", usage: "unused" })]);
+    writeJson(versionsPath(), [fullVersion()]);
+
+    const result = await returnPriceItemToCalculation(
+      "kitchen.hingePerDoor",
+      ACTOR,
+      TOKEN,
+    );
+    expect(result.item.status).toBe("active");
+    expect(result.item.usage).toBe("used");
+    expect(result.amount).toBe(390);
+    expect(result.createdDraft).toBe(true);
+    expect(result.publishedVersionId).toBeUndefined();
+    expect(result.publishedSeq).toBeUndefined();
+
+    const versions = readJson<
+      Array<{ id: string; status: string; snapshot: Array<Record<string, unknown>> }>
+    >(versionsPath());
+    const draft = versions.find((version) => version.status === "draft");
+    expect(draft?.id).toBe(result.draftId);
+    expect(draft?.snapshot).toContainEqual({
+      priceItemId: "kitchen.hingePerDoor",
+      amount: 390,
+    });
+    expect(versions.find((version) => version.status === "published")?.id).toBe(
+      "price-2026.11.1",
+    );
+  });
+
+  it("с публикацией: draft сразу published, предыдущая → superseded", async () => {
+    seed([priceItem({ status: "archived", usage: "unused" })]);
+    writeJson(versionsPath(), [fullVersion()]);
+
+    const result = await returnPriceItemToCalculation(
+      "kitchen.hingePerDoor",
+      ACTOR,
+      TOKEN,
+      undefined,
+      { publish: true },
+    );
+    expect(result.publishedVersionId).toBe(result.draftId);
+    expect(result.publishedSeq).toBe(1);
+
+    const versions = readJson<
+      Array<{ id: string; status: string; snapshot: Array<Record<string, unknown>> }>
+    >(versionsPath());
+    const published = versions.filter((version) => version.status === "published");
+    expect(published).toHaveLength(1);
+    expect(published[0]?.id).toBe(result.draftId);
+    expect(published[0]?.snapshot).toContainEqual({
+      priceItemId: "kitchen.hingePerDoor",
+      amount: 390,
+    });
+    expect(
+      versions.filter((version) => version.status === "superseded").map((version) => version.id),
+    ).toEqual(["price-2026.11.1"]);
+  });
+
+  it("сбой публикации не откатывает возврат: active+used остаётся в draft", async () => {
+    seed([
+      priceItem({ status: "archived", usage: "unused" }),
+      priceItem({
+        id: "kitchen.other",
+        label: "Другая ставка",
+        sourceRef: "src/content/pricing.ts:PRICING.kitchen.other",
+      }),
+    ]);
+    writeJson(versionsPath(), [fullVersion()]);
+
+    await expect(
+      returnPriceItemToCalculation(
+        "kitchen.hingePerDoor",
+        ACTOR,
+        TOKEN,
+        undefined,
+        { publish: true },
+      ),
+    ).rejects.toThrow(/возвращена в черновик .*публикация не выполнена/);
+
+    const item = await getPriceItem("kitchen.hingePerDoor");
+    expect(item?.status).toBe("active");
+    expect(item?.usage).toBe("used");
+
+    const versions = readJson<
+      Array<{ id: string; status: string; snapshot: Array<Record<string, unknown>> }>
+    >(versionsPath());
+    const draft = versions.find((version) => version.status === "draft");
+    expect(draft?.snapshot).toContainEqual({
+      priceItemId: "kitchen.hingePerDoor",
+      amount: 390,
+    });
+    expect(
+      versions.filter((version) => version.status === "published").map((version) => version.id),
+    ).toEqual(["price-2026.11.1"]);
   });
 });
 

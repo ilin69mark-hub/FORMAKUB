@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { PLINTH_MATERIALS } from "@/content/plinth";
+import { PRICING } from "@/content/pricing";
 
 import { defaultKitchen } from "@/lib/configurator/defaults";
 import { resolveCalculationInputs } from "@/lib/server/data-resolver";
@@ -77,19 +78,19 @@ describe("CA-516-02: legacy-материалы не попадают в bootstra
 });
 
 describe("CA-T-306A bootstrap dry-run", () => {
-  it("строит полный план из content: 93 ставки, 60 catalog items, 8 пресетов", () => {
+  it("строит полный план из content: 97 ставок, 50 catalog items, 15 пресетов", () => {
     const plan = buildBootstrapPlan("2026-11-09T00:00:00.000Z");
 
     expect(plan.issues).toEqual([]);
-    expect(plan.priceItems).toHaveLength(93);
-    expect(plan.priceSnapshot).toHaveLength(90);
-    expect(plan.catalogItems).toHaveLength(60);
-    expect(plan.modulePresets).toHaveLength(8);
-    expect(plan.signedAdjustments).toHaveLength(10);
+    expect(plan.priceItems).toHaveLength(97);
+    expect(plan.priceSnapshot).toHaveLength(94);
+    expect(plan.catalogItems).toHaveLength(50);
+    expect(plan.modulePresets).toHaveLength(15);
+    expect(plan.signedAdjustments).toHaveLength(5);
     expect(plan.promos).toHaveLength(3);
     expect(Object.keys(plan.rules)).toHaveLength(6);
     expect(plan.pricingDraft.status).toBe("draft");
-    expect(plan.pricingDraft.id).toBe("price-demo-2026-01");
+    expect(plan.pricingDraft.id).toBe(`price-${PRICING.version}`);
 
     // Все ценовые роли/priceRef разрешаются в план PriceItem.
     const priceIds = new Set(plan.priceItems.map((item) => item.id));
@@ -120,8 +121,8 @@ describe("CA-T-306A bootstrap dry-run", () => {
       }
     }
     expect(byKey.size).toBe(pairs);
-    expect(byKey.get("plinth:ldsp:pvc04")).toBe(-120);
-    expect(negative).toBe(1);
+    // Снятых исполнений с отрицательной дельтой больше нет.
+    expect(negative).toBe(0);
   });
 
   it("dry-run на пустом хранилище: всё готово, importable=true, запись не выполняется", async () => {
@@ -137,9 +138,9 @@ describe("CA-T-306A bootstrap dry-run", () => {
       modulePresets: 0,
     });
     expect(report.ready).toEqual({
-      priceItems: 93,
-      catalogItems: 60,
-      modulePresets: 8,
+      priceItems: 97,
+      catalogItems: 50,
+      modulePresets: 15,
       pricingVersions: 1,
     });
     expect(report.nextPublishedSeq).toBe(1);
@@ -147,10 +148,10 @@ describe("CA-T-306A bootstrap dry-run", () => {
     expect(report.corrupt).toEqual([]);
     expect(report.missingPriceItems).toEqual([]);
     expect(report.signedAdjustments).toMatchObject({
-      total: 10,
-      positive: 5,
-      negative: 1,
-      zero: 4,
+      total: 5,
+      positive: 3,
+      negative: 0,
+      zero: 2,
     });
     expect(report.led).toMatchObject({
       strips: 8,
@@ -181,9 +182,9 @@ describe("CA-T-306A bootstrap dry-run", () => {
       pricingVersions: 1,
     });
     expect(first.unchanged).toEqual({
-      priceItems: 93,
-      catalogItems: 60,
-      modulePresets: 8,
+      priceItems: 97,
+      catalogItems: 50,
+      modulePresets: 15,
       pricingVersions: 0,
     });
     expect(second.ready).toEqual(first.ready);
@@ -210,7 +211,7 @@ describe("CA-T-306A bootstrap dry-run", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.request.inputs.priceSnapshot.priceVersion).toBe(
-      "price-demo-2026-01",
+      `price-${PRICING.version}`,
     );
     expect(result.value.request.inputs.catalogs.length).toBeGreaterThan(0);
     expect(result.value.request.inputs.presets).toHaveLength(5);

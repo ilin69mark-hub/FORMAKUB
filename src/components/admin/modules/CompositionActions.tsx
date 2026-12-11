@@ -39,7 +39,7 @@ export function CompositionActions({ hasDraft, publishedId, hasAnyVersion }: Pro
       setMessage(
         payload?.data?.created === false
           ? `Импорт идемпотентен: ${payload.data.versionId ?? "версия уже существует"}.`
-          : "Draft создан.",
+          : "Черновик создан.",
       );
       router.refresh();
     } finally {
@@ -71,7 +71,7 @@ export function CompositionActions({ hasDraft, publishedId, hasAnyVersion }: Pro
           }
           className="btn btn-glass btn-sm"
         >
-          Создать draft из опубликованной версии
+          Создать черновик из опубликованной версии
         </button>
       ) : null}
       {message ? (

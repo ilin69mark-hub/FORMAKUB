@@ -1,4 +1,4 @@
-import { checkRateLimit, clientKey } from "@/lib/server/rate-limit";
+import { adminMutationRateLimitResult } from "@/lib/server/rate-limit";
 
 /** CA-T-604: same-origin проверка для admin-мутаций. */
 export function isSameOriginRequest(request: Request): boolean {
@@ -23,5 +23,5 @@ export function isSameOriginRequest(request: Request): boolean {
 }
 
 export function adminMutationRateLimit(headers: Headers) {
-  return checkRateLimit(`admin:${clientKey(headers)}`);
+  return adminMutationRateLimitResult(headers);
 }

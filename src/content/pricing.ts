@@ -14,7 +14,7 @@ export interface PromoDefinition {
 }
 
 export const PRICING = {
-  version: "demo-2026-01",
+  version: "demo-2026-04",
   currency: "RUB" as const,
   rounding: 100,
   minOrder: 45000,
@@ -35,6 +35,9 @@ export const PRICING = {
     bottleRack: 5000,
     hobCutout: 2800,
     ovenNiches: 2200,
+    // Усиленный горизонт под духовой шкаф: крепление на конфирматах
+    // (евровинтах) вместо обычных полкодержателей — под вес техники 30–40 кг.
+    ovenReinforcement: 1800,
     hingePerDoor: 390,
     softClosePerDoor: 460,
     pushToOpenPerDoor: 1350,

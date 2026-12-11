@@ -39,10 +39,10 @@ export default async function RulesPage() {
           Компоненты и условия — данные; формулы остаются в коде.
         </p>
         <div className="flex flex-wrap gap-2">
-          <span className="chip chip-copper">Managed Rules</span>
+          <span className="chip chip-copper">Управляемые правила</span>
           <span className="chip">всего: {rules.length}</span>
-          <span className="chip">draft: {draft}</span>
-          <span className="chip">preliminary: {preliminary}</span>
+          <span className="chip">черновиков: {draft}</span>
+          <span className="chip">предварительных: {preliminary}</span>
           <span className="chip">снимков: {snapshots.length}</span>
           <span className="chip">
             активный: {active.status === "ok" ? active.snapshot.id : "нет"}
@@ -71,7 +71,7 @@ export default async function RulesPage() {
 
       {rules.length === 0 ? (
         <section className="card-surface px-6 py-8 text-[0.78rem] leading-relaxed text-ink/60">
-          Правила отсутствуют. Seed не применяется автоматически; публикация без
+          Правила отсутствуют. Начальные данные (seed) не применяются автоматически; публикация без
           предварительно загруженных draft-правил невозможна.
         </section>
       ) : null}

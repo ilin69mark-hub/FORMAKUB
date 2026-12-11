@@ -49,6 +49,11 @@ interface LeadFormProps {
   onSuccess?: (leadId: string) => void;
   /** CA-GL-25: сохранённый проект, к которому относится заявка. */
   projectId?: string | null;
+  /**
+   * Project Lifecycle: ревизия конфигурации на момент открытия формы.
+   * Форма не подставляет текущую ревизию сама (ADR §10.5).
+   */
+  revisionId?: string | null;
 }
 
 interface SuccessState {
@@ -72,6 +77,7 @@ export function LeadForm({
   hideIntro = false,
   onSuccess,
   projectId = null,
+  revisionId = null,
 }: LeadFormProps) {
   const [config, setConfig] = useState<FurnitureConfig | null>(initialConfig);
   const [interest, setInterest] = useState<FurnitureInterest>(
@@ -146,6 +152,7 @@ export function LeadForm({
           source,
           website,
           ...(projectId ? { projectId } : {}),
+          ...(projectId && revisionId ? { revisionId } : {}),
           customer: {
             name: name.trim(),
             contact: contact.trim(),

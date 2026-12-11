@@ -70,6 +70,10 @@ export function kitchenLowerTotalHeightCm(config: KitchenConfig): number {
     (module) => module.type !== "tall" && module.type !== "oven",
   );
   const body = standardLower?.height ?? 0;
-  const plinth = config.plinth ? config.plinthHeight : 0;
-  return body + plinth + config.countertopThickness / 10;
+  /*
+   * Цоколь — декоративная планка: корпус стоит на опорах, и высота ряда
+   * (корпус + зона цоколя/ножек + столешница) не зависит от того, включён
+   * цоколь или нет. Выключение цоколя лишь открывает ножки.
+   */
+  return body + config.plinthHeight + config.countertopThickness / 10;
 }

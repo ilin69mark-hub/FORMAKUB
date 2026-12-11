@@ -1,4 +1,4 @@
-import { KITCHEN_LIMITS, KITCHEN_MODULES } from "@/content/catalog";
+import { KITCHEN_LIMITS } from "@/content/catalog";
 import {
   defaultKitchenLighting,
 } from "./defaults";
@@ -17,6 +17,12 @@ import {
   findLedStrip,
   ledColorHex,
 } from "@/content/lighting";
+import {
+  kitchenRowLayout,
+  upperRowLayout,
+  upperSideRowLayout,
+} from "./kitchenLayout";
+import { cornerVisibleWidthsFor } from "./wallFacade";
 import type { KitchenConfig, KitchenModule } from "./types";
 import type { CalculationInputs } from "./contract";
 
@@ -97,22 +103,6 @@ function round(value: number, digits = 2): number {
   return Math.round(value * factor) / factor;
 }
 
-/** Раскладка рядов: позиция модуля от начала ряда, см. */
-function rowLayout(
-  config: KitchenConfig,
-  zone: "floor" | "upper",
-): { module: KitchenModule; x0: number; x1: number }[] {
-  let cursor = 0;
-  const items: { module: KitchenModule; x0: number; x1: number }[] = [];
-  for (const item of config.modules) {
-    if (KITCHEN_MODULES[item.type]?.zone !== zone) continue;
-    const width = item.width;
-    items.push({ module: item, x0: cursor, x1: cursor + width });
-    cursor += width;
-  }
-  return items;
-}
-
 interface UsableSegment {
   module: KitchenModule;
   /** Доступный к монтажу участок, см (после торцевых отступов). */
@@ -126,8 +116,15 @@ function availableLength(config: KitchenConfig): {
   segments: UsableSegment[];
   excludedM: number;
 } {
-  const floor = rowLayout(config, "floor");
-  const upper = rowLayout(config, "upper");
+  const floor = kitchenRowLayout(config, "floor");
+  // Верхний ряд раскладывается по свободным пролётам (не заезжает на пеналы),
+  // поэтому длина ленты считается по фактическим позициям модулей.
+  const upper = upperRowLayout(config);
+  const upperSide = upperSideRowLayout(config);
+  const cornerV = cornerVisibleWidthsFor(config, "upper");
+  const wallCorner = upper.find(
+    ({ module }) => module.type === "wallCorner",
+  )?.module;
 
   const counterCm = Math.max(0.4, config.countertopThickness / 10);
   // Низ верхнего ряда над полом: высота нижнего ряда + столешница + технологический зазор.
@@ -149,22 +146,58 @@ function availableLength(config: KitchenConfig): {
   const segments: UsableSegment[] = [];
   let excludedCm = 0;
 
+  const pushSegment = (
+    module: KitchenModule,
+    rawStart: number,
+    rawEnd: number,
+    applyBlockers: boolean,
+  ) => {
+    const start = rawStart + LED_END_MARGIN_CM;
+    const end = rawEnd - LED_END_MARGIN_CM;
+    if (end - start <= 0.5) return;
+    let blocked = 0;
+    if (applyBlockers) {
+      for (const blocker of blockers) {
+        const overlap =
+          Math.min(end, blocker.x1) - Math.max(start, blocker.x0);
+        if (overlap > 0) blocked += overlap;
+      }
+      blocked = Math.min(blocked, end - start);
+      if (blocked > 0) excludedCm += blocked;
+    }
+    segments.push({ module, start, end, blocked });
+  };
+
   for (const { module, x0, x1 } of upper) {
-    const start = x0 + LED_END_MARGIN_CM;
-    const end = x1 - LED_END_MARGIN_CM;
-    if (end - start <= 0.5) {
-      // Шкаф уже узче монтажного отступа — подсветка не ставится.
+    // Вытяжка прерывает ленту: под ней подсветка не ставится.
+    if (module.builtInHood === true) {
+      excludedCm += Math.max(0, x1 - x0);
       continue;
     }
-    let blocked = 0;
-    for (const blocker of blockers) {
-      const overlap =
-        Math.min(end, blocker.x1) - Math.max(start, blocker.x0);
-      if (overlap > 0) blocked += overlap;
+    if (module.type === "wallCorner") continue;
+    pushSegment(module, x0, x1, true);
+  }
+
+  /*
+   * Верхний угловой модуль — две видимые кромки: вдоль основной стены и
+   * вдоль стороны B. Раньше учитывалась только основная ширина.
+   */
+  if (wallCorner && cornerV) {
+    const A = wallCorner.width;
+    const B = wallCorner.cornerSide ?? wallCorner.width;
+    pushSegment(wallCorner, A - cornerV.main, A, false);
+    pushSegment(wallCorner, B - cornerV.side, B, false);
+  }
+
+  /*
+   * Второй ряд (сторона B): подсветка под верхними шкафами ответвления.
+   */
+  for (const { module, x0, x1 } of upperSide) {
+    if (module.builtInHood === true) {
+      excludedCm += Math.max(0, x1 - x0);
+      continue;
     }
-    blocked = Math.min(blocked, end - start);
-    if (blocked > 0) excludedCm += blocked;
-    segments.push({ module, start, end, blocked });
+    pushSegment(module, x0, x1, false);
   }
 
   return {

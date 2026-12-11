@@ -4,6 +4,8 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { PRICING } from "@/content/pricing";
+
 import { importPriceItems } from "./import";
 import type { ActorContext } from "./parameters";
 import { validateDraftVersion, type ValidationIssue } from "./pricing";
@@ -80,7 +82,7 @@ describe("валидация draft (§8.3)", () => {
     const result = await validateDraftVersion();
 
     expect(result.scope).toBe("price");
-    expect(result.targetId).toBe("price-demo-2026-01");
+    expect(result.targetId).toBe(`price-${PRICING.version}`);
     expect(result.id).toMatch(/^[0-9a-f]{16}$/);
     expect(result.createdAt).toBeTruthy();
     // Контрольный пример: 0 ошибок; предупреждения §8.3 (35 preliminary —
@@ -88,7 +90,7 @@ describe("валидация draft (§8.3)", () => {
     // МДФ эмаль/МДФ ПВХ 8400×2); info — 2 PARTIAL-ребра priceRef (R-15).
     expect(codes(result.issues, "error")).toEqual([]);
     expect(codes(result.issues, "warning").filter((code) => code === "preliminary_data").length).toBe(35);
-    expect(codes(result.issues, "warning").filter((code) => code === "rate_equality").length).toBe(3);
+    expect(codes(result.issues, "warning").filter((code) => code === "rate_equality").length).toBe(1);
     expect(codes(result.issues, "info").filter((code) => code === "price_ref_partial").length).toBe(2);
     expect(result.passed).toBe(true);
   });

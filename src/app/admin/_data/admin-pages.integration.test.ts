@@ -77,7 +77,7 @@ describe("Admin pages: реальные источники после bootstrap"
     const overview = await getAdminOverview();
     expect(overview.errors).toEqual([]);
     expect(overview.catalogCounts.total).toBeGreaterThan(0);
-    expect(overview.moduleCounts.kitchenTypes).toBe(8);
+    expect(overview.moduleCounts.kitchenTypes).toBe(15);
     expect(overview.pricing.publishedVersions).toBe(1);
     expect(overview.pricing.missingPriceRefs).toBe(0);
   });

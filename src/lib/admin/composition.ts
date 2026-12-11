@@ -921,7 +921,7 @@ export async function validateCompositionVersion(
     }
   }
   for (const moduleType of [
-    "base", "sink", "hob", "drawers", "wall", "tall", "oven", "bottle",
+    "base", "sink", "hob", "hobOven", "drawers", "wall", "tall", "oven", "bottle",
   ] as const) {
     if (!moduleTypes.has(moduleType)) {
       errors.push(

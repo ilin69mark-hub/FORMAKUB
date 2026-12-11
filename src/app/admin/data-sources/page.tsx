@@ -76,7 +76,7 @@ export default async function DataSourcesPage({ searchParams }: PageProps) {
   return (
     <>
       <div className="mb-6 max-w-3xl">
-        <p className="eyebrow">{ADMIN_SECTIONS.find((s) => s.id === "dataSources")?.index} / Calculation Admin</p>
+        <p className="eyebrow">Источники данных</p>
         <h1 className="font-display mt-3 text-3xl leading-tight text-ink sm:text-4xl">
           {ADMIN_SECTIONS.find((s) => s.id === "dataSources")?.title}
         </h1>
@@ -88,7 +88,7 @@ export default async function DataSourcesPage({ searchParams }: PageProps) {
       </div>
 
       <div className="mb-3 flex flex-wrap gap-2">
-        <span className="chip chip-copper">read-only</span>
+        <span className="chip chip-copper">только чтение</span>
         {STATE_ORDER.map((candidate) => (
           <Link
             key={candidate}

@@ -34,7 +34,7 @@ describe("CA-T-604: CSRF/origin and admin rate-limit", () => {
 
   it("ограничивает admin-мутации rate-limit", () => {
     const headers = new Headers({ "x-forwarded-for": "203.0.113.9" });
-    for (let index = 0; index < 6; index += 1) {
+    for (let index = 0; index < 60; index += 1) {
       expect(adminMutationRateLimit(headers).allowed).toBe(true);
     }
     expect(adminMutationRateLimit(headers).allowed).toBe(false);

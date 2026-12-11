@@ -21,3 +21,6 @@ next-env.d.ts
 
 # Данные приложения отслеживаются (projects.json, leads.json, .gitkeep):
 # важно для восстановления и baseline-сравнений (CA-T-001, CA-RISK-015).
+
+# Локальные одноразовые ключи/реалм для dev-Keycloak
+.local/

@@ -4,6 +4,8 @@
 **Purpose:** consolidate what is actually documented about material consumption for kitchen and wardrobe, separate confirmed rules from implementation-only behaviour, and prepare a compact owner decision register.  
 **Status:** research/documentation only. No code, prices, formulas, golden fixtures, production DB, or user projects were changed.
 
+> **Decisions (2026-11-17):** U-3 (wardrobe body) — **variant A approved**; U-4 (kitchen body) — **variant A approved** (`basePrice` semantics remains a separate open question). Approved semantics and consequences: `docs/CALCULATION_VERIFICATION/OWNER_DECISIONS_STAGE9_BLOCK8.md` §7 (primary source). This register keeps its research-time classifications as history.
+
 ---
 
 ## 1. Purpose and method

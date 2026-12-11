@@ -1,0 +1,11 @@
+studio_small_08_1k.hdr
+======================
+
+Source: Poly Haven — https://polyhaven.com/a/studio_small_08
+Download: https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/studio_small_08_1k.hdr
+License: CC0 1.0 Universal (public domain dedication).
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Файл используется как студийное окружение (IBL) для отражений и мягкого
+света в 3D-конфигураторе. Атрибуция не обязательна, но сохранена для
+прозрачности источников.

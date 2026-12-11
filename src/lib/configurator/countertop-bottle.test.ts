@@ -106,7 +106,7 @@ function scenarioStandalone(bottleWidthCm: 15 | 20 | 30): KitchenConfig {
 /** Сценарий Б: встроенный механизм бутылочки в модуле мойки. */
 function scenarioBuiltIn(
   bottleCm: 15 | 20 | 30 | undefined,
-  countertop: KitchenConfig["countertop"] = "ldsp_hpl",
+  countertop: KitchenConfig["countertop"] = "compact_hpl",
 ): KitchenConfig {
   return {
     ...defaultKitchen(),
@@ -205,13 +205,13 @@ describe("TG-C3 Б: встроенный механизм не удваивае�
 
 describe("TG-C3: стоимость столешницы = длина × тариф", () => {
   it("Engine: смена материала меняет опции ровно на длину × разницу тарифов", async () => {
-    const cheap = scenarioBuiltIn(20, "ldsp_hpl");
+    const cheap = scenarioBuiltIn(20, "compact_hpl");
     const premium = scenarioBuiltIn(20, "quartz");
     expect(kitchenCountertopWidth(cheap)).toBe(80);
 
     const inputsCheap = await inputsFor(cheap);
     const inputsPremium = await inputsFor(premium);
-    const rateCheap = countertopRate(inputsCheap, "ldsp_hpl");
+    const rateCheap = countertopRate(inputsCheap, "compact_hpl");
     const ratePremium = countertopRate(inputsPremium, "quartz");
     expect(ratePremium).toBeGreaterThan(rateCheap);
 
@@ -224,7 +224,7 @@ describe("TG-C3: стоимость столешницы = длина × тар�
   });
 
   it("legacy: та же арифметика на длинном ряду со свободной бутылочницей", async () => {
-    const cheap = { ...scenarioStandalone(30), countertop: "ldsp_hpl" as const };
+    const cheap = { ...scenarioStandalone(30), countertop: "compact_hpl" as const };
     const premium = { ...scenarioStandalone(30), countertop: "quartz" as const };
     const inputsCheap = await inputsFor(cheap);
     const inputsPremium = await inputsFor(premium);
@@ -240,7 +240,7 @@ describe("TG-C3: стоимость столешницы = длина × тар�
     const delta = line(premium) - line(cheap);
     const expected =
       (kitchenCountertopWidth(cheap) / 100) *
-      (countertopRate(inputsPremium, "quartz") - countertopRate(inputsCheap, "ldsp_hpl"));
+      (countertopRate(inputsPremium, "quartz") - countertopRate(inputsCheap, "compact_hpl"));
     expect(Math.abs(delta - expected)).toBeLessThanOrEqual(1);
   });
 });

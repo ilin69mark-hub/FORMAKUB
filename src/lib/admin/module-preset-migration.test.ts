@@ -128,19 +128,25 @@ describe("migratePresetBasePrice (CA-T-201)", () => {
 });
 
 /**
- * Существующие данные: KITCHEN_MODULES (8 пресетов, src/content/catalog.ts).
+ * Существующие данные: KITCHEN_MODULES (12 тарифицированных пресетов, src/content/catalog.ts).
  * Фиксируется фактический результат запуска миграции на реальных записях.
  */
 describe("миграция на существующих данных KITCHEN_MODULES (CA-T-201)", () => {
-  const existing = Object.entries(KITCHEN_MODULES).map(([id, module]) => ({
-    id,
-    basePrice: module.basePrice,
-  }));
+  /*
+   * Миграция рассматривает все тарифицированные пресеты, включая
+   * Г-образные углы (ревизия 2026-11-25: corner 8200, wallCorner 6800).
+   */
+  const existing = Object.entries(KITCHEN_MODULES)
+    .filter(([, module]) => module.basePrice > 0)
+    .map(([id, module]) => ({
+      id,
+      basePrice: module.basePrice,
+    }));
 
-  it("все 8 записей несут basePrice; суммы соответствуют аудиту 5000–15800", () => {
-    expect(existing).toHaveLength(8);
+  it("все 12 записей несут basePrice; суммы соответствуют аудиту 5000–15800", () => {
+    expect(existing).toHaveLength(12);
     expect(existing.map((item) => item.basePrice).sort((a, b) => a - b)).toEqual([
-      5000, 6800, 8200, 10400, 11400, 12100, 14600, 15800,
+      5000, 6800, 6800, 8200, 8200, 8200, 10400, 11400, 11600, 12100, 14600, 15800,
     ]);
   });
 
@@ -151,14 +157,14 @@ describe("миграция на существующих данных KITCHEN_MO
 
     expect(result.ok).toBe(false);
     expect(result.migrated).toEqual([]);
-    expect(result.unresolved).toHaveLength(8);
+    expect(result.unresolved).toHaveLength(12);
     expect(result.unresolved.every((item) => item.reason === "no_match")).toBe(
       true,
     );
     expect(JSON.stringify(existing)).toBe(before);
   });
 
-  it("в PRICING нет ставок с суммами 7 из 8 basePrice — однозначное сопоставление невозможно", () => {
+  it("в PRICING нет ставок с суммами 11 из 12 basePrice — однозначное сопоставление невозможно", () => {
     const numbers = new Set<number>();
     (function walk(value: unknown): void {
       if (typeof value === "number") numbers.add(value);
@@ -169,11 +175,11 @@ describe("миграция на существующих данных KITCHEN_MO
 
     const sums = existing.map((item) => item.basePrice);
     const withoutMatch = sums.filter((sum) => !numbers.has(sum));
-    // 7 из 8 сумм в прайсе отсутствуют; единственное числовое совпадение —
+    // 11 из 12 сумм в прайсе отсутствуют; единственное числовое совпадение —
     // 5000 (PRICING.kitchen.bottleRack — «наполнение секции», не корпус
     // пресета): подбор соответствия по одной сумме без решения владельца
     // запрещён, поэтому кандидаты не поставляются (см. тест выше).
-    expect(withoutMatch).toHaveLength(7);
+    expect(withoutMatch).toHaveLength(11);
     expect(sums.filter((sum) => numbers.has(sum))).toEqual([5000]);
   });
 });

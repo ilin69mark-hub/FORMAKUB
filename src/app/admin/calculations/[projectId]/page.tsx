@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatDateTime } from "@/lib/format/date";
 import { notFound } from "next/navigation";
 
 import {
@@ -7,6 +8,7 @@ import {
 } from "@/lib/admin/calculation-inspector";
 import { listCompositionVersions } from "@/lib/admin/composition";
 import { CompositionPinForm } from "@/components/admin/projects/CompositionPinForm";
+import { BackLink } from "@/components/admin/BackLink";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +29,7 @@ function money(value: number): string {
 
 function utc(value: string): string {
   if (value === "—") return value;
-  return `${value.slice(0, 16).replace("T", " ")} UTC`;
+  return formatDateTime(value);
 }
 
 function Badge({
@@ -87,10 +89,10 @@ const TRACE_STATUS_LABELS: Record<
   InspectorProject["compositionTrace"]["status"],
   string
 > = {
-  computed: "trace построен",
-  blocked: "trace заблокирован",
-  absent: "trace не применяется",
-  unavailable: "trace недоступен",
+  computed: "трассировка построена",
+  blocked: "трассировка заблокирована",
+  absent: "трассировка не применяется",
+  unavailable: "трассировка недоступна",
 };
 
 const LINE_STATUS_LABELS: Record<string, string> = {
@@ -119,18 +121,18 @@ function CompositionTraceCard({ data }: { data: InspectorProject }) {
   const trace = view.trace;
   return (
     <Card
-      title="Composition Trace"
+      title="Трассировка состава"
       hint="Независимая компонентная трассировка; итоги остаются от Engine"
     >
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={traceTone(view.status)}>
           {TRACE_STATUS_LABELS[view.status]}
         </Badge>
-        <Badge>composition: {view.compositionVersionId ?? "—"}</Badge>
+        <Badge>состав: {view.compositionVersionId ?? "—"}</Badge>
         {trace ? (
           <>
-            <Badge>lines: {trace.lines.length}</Badge>
-            <Badge>warnings: {trace.warnings.length}</Badge>
+            <Badge>строк: {trace.lines.length}</Badge>
+            <Badge>предупреждений: {trace.warnings.length}</Badge>
           </>
         ) : null}
       </div>
@@ -142,19 +144,19 @@ function CompositionTraceCard({ data }: { data: InspectorProject }) {
       {trace ? (
         <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-[0.7rem]">
           <div className="flex justify-between gap-2">
-            <dt className="text-ink/45">contentHash</dt>
+            <dt className="text-ink/45">хеш содержимого</dt>
             <dd className="font-mono text-[0.66rem]">{trace.compositionContentHash.slice(0, 12)}…</dd>
           </div>
           <div className="flex justify-between gap-2">
-            <dt className="text-ink/45">rulesSnapshotId</dt>
+            <dt className="text-ink/45">снимок правил</dt>
             <dd className="font-mono text-[0.66rem]">{trace.rulesSnapshotId ?? "—"}</dd>
           </div>
           <div className="flex justify-between gap-2">
-            <dt className="text-ink/45">engine priceVersion</dt>
+            <dt className="text-ink/45">версия цен движка</dt>
             <dd className="font-mono text-[0.66rem]">{trace.enginePriceVersionId}</dd>
           </div>
           <div className="flex justify-between gap-2">
-            <dt className="text-ink/45">pinned priceVersion</dt>
+            <dt className="text-ink/45">закреплённая версия цен</dt>
             <dd className="font-mono text-[0.66rem]">{trace.pinnedPriceVersionId ?? "—"}</dd>
           </div>
         </dl>
@@ -585,9 +587,9 @@ export default async function CalculationInspectorPage({
   return (
     <main className="space-y-4">
       <header className="space-y-2">
-        <Link href="/admin/calculations" className="link-line text-copper">
-          ← Инспектор расчётов
-        </Link>
+        <BackLink fallbackHref="/admin/calculations" className="link-line text-copper">
+          ← Назад
+        </BackLink>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="eyebrow">Проект → модули → строки → правила → цена</p>
@@ -598,9 +600,25 @@ export default async function CalculationInspectorPage({
               {result.data.project.id}
             </p>
           </div>
-          <div className="text-right text-[0.7rem] text-ink/45">
+          <div className="flex flex-col items-end gap-1 text-[0.7rem] text-ink/45">
             <p>создан {utc(result.data.project.createdAt)}</p>
             <p>обновлён {utc(result.data.project.updatedAt)}</p>
+            <div className="mt-1 flex gap-3 text-[0.72rem]">
+              <Link
+                className="text-copper underline"
+                href={`/admin/projects/${result.data.project.id}`}
+              >
+                Карточка проекта
+              </Link>
+              <a
+                className="text-copper underline"
+                href={`/configurator/${result.data.project.kind}?project=${result.data.project.id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Визуальный просмотр
+              </a>
+            </div>
           </div>
         </div>
       </header>

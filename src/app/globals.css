@@ -88,6 +88,65 @@ svg [role="button"]:focus-visible {
   margin-inline: auto;
 }
 
+/*
+ * Конфигуратор: на широких мониторах используем пространство по бокам,
+ * не растягивая остальные страницы сайта.
+ */
+.configurator-shell {
+  --container: min(100% - clamp(1.5rem, 3vw, 3rem), 105rem);
+}
+
+/*
+ * Тонкий разделитель «общие настройки / точечные настройки»:
+ * не замыкается сверху и снизу, растворяется к краям.
+ */
+.kitchen-panel-split {
+  position: relative;
+}
+
+@media (min-width: 1700px) {
+  .kitchen-panel-split::before {
+    content: "";
+    position: absolute;
+    top: 2.5rem;
+    bottom: 2.5rem;
+    left: 50%;
+    width: 1px;
+    transform: translateX(-50%);
+    pointer-events: none;
+    background: linear-gradient(
+      to bottom,
+      transparent 0%,
+      rgba(22, 19, 16, 0.03) 8%,
+      rgba(22, 19, 16, 0.14) 28%,
+      rgba(22, 19, 16, 0.14) 72%,
+      rgba(22, 19, 16, 0.03) 92%,
+      transparent 100%
+    );
+    mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 82%, transparent);
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 82%, transparent);
+  }
+}
+
+/* Широкие мониторы: больше места панелям и сцене. */
+@media (min-width: 1700px) {
+  .configurator-grid {
+    grid-template-columns: 52rem minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  /* Слева — настройки, ошибки, стоимость; справа — сцена на всю высоту. */
+  .configurator-settings {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .configurator-stage-col {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
 section[id] {
   scroll-margin-top: calc(var(--header-h) + 1rem);
 }
@@ -598,11 +657,14 @@ section[id] {
 .studio-stage {
   position: relative;
   border-radius: 1.5rem;
-  background:
-    radial-gradient(900px 500px at 50% 0%, rgba(255, 255, 255, 0.9), transparent 65%),
-    linear-gradient(160deg, #f7f3ec 0%, #ece3d6 100%);
-  border: 1px solid rgba(22, 19, 16, 0.08);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 30px 60px -50px rgba(22, 19, 16, 0.5);
+  /* Нейтральный серый вместо тёплого бежевого: светлые фасады и плитка
+   * фартука не сливаются с фоном, тёмные — сохраняют контраст (7,4:1). */
+  background: #cdd3d9;
+  border: 1px solid rgba(22, 19, 16, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+    0 24px 50px -46px rgba(22, 19, 16, 0.6);
   overflow: hidden;
 }
 
@@ -616,16 +678,17 @@ section[id] {
 }
 
 .module-pill {
-  display: flex;
+  display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
-  gap: 0.55rem;
-  width: 100%;
+  gap: 0.3rem;
   border: 1px solid rgba(22, 19, 16, 0.1);
-  border-radius: 0.8rem;
+  border-radius: 0.55rem;
   background: rgba(255, 255, 255, 0.4);
-  padding: 0.55rem 0.7rem;
+  padding: 0.3rem 0.5rem;
   text-align: left;
-  font-size: 0.74rem;
+  font-size: 0.64rem;
+  line-height: 1.1;
   transition: background 0.25s, border-color 0.25s, transform 0.25s;
 }
 
@@ -679,7 +742,7 @@ section[id] {
 @keyframes ledGlow {
   0%,
   100% {
-    opacity: 0.86;
+    opacity: 0.92;
   }
   50% {
     opacity: 1;
@@ -712,10 +775,16 @@ section[id] {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 2px;
+  height: 3px;
   border-radius: 999px;
-  background: rgba(22, 19, 16, 0.15);
+  background: rgba(22, 19, 16, 0.22);
   outline: none;
+}
+
+.range::-moz-range-track {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(22, 19, 16, 0.22);
 }
 
 .range::-webkit-slider-thumb {
@@ -1023,3 +1092,384 @@ section[id] {
   opacity: 0;
   pointer-events: none;
 }
+
+/* ── Конфигуратор: полноэкранная рабочая область (2D-схема + настройки) ──
+ * Включается кнопкой в шапке сцены. Меняется только layout: React-состояние
+ * конфигурации не дублируется. fixed выше хедера сайта (z-50) и ниже
+ * LeadModal (z-110).
+ */
+.configurator-focus {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  margin: 0;
+  padding: 0.55rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 44dvh) minmax(0, 1fr) auto;
+  gap: 0.55rem;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: var(--color-cream);
+}
+
+.configurator-focus .configurator-stage-col {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.configurator-focus .configurator-stage-col > .studio-panel {
+  position: static;
+  inset: auto;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.configurator-focus .studio-stage {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* Сцена тянется по высоте вместо фиксированного aspect-ratio. */
+.configurator-focus .studio-stage > div {
+  aspect-ratio: auto;
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+}
+
+.configurator-focus .configurator-settings {
+  grid-column: 1;
+  grid-row: 2;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.configurator-focus .configurator-settings > .studio-panel {
+  min-height: 0;
+}
+
+.configurator-focus .configurator-settings-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Цена и CTA в фокусе живут в нижней тонкой панели. */
+.configurator-focus .configurator-price-panel {
+  display: none;
+}
+
+.configurator-focus-bar {
+  grid-column: 1;
+  grid-row: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  min-height: 3.4rem;
+  padding: 0.45rem 0.65rem;
+  background: rgba(255, 255, 255, 0.82);
+}
+
+@media (min-width: 1024px) {
+  .configurator-focus {
+    grid-template-columns: minmax(0, 1fr) clamp(26rem, 34vw, 36rem);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .configurator-focus .configurator-stage-col {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .configurator-focus .configurator-settings {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .configurator-focus-bar {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .configurator-focus {
+    animation: configuratorFocusIn 160ms ease-out both;
+  }
+}
+
+@keyframes configuratorFocusIn {
+  from {
+    opacity: 0.65;
+    transform: scale(0.996);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/*
+ * Фокус: панель настроек шире, а внутренние блоки переключаются в две
+ * колонки по ширине самой панели (container query), а не по вьюпорту.
+ * Порог 36rem = максимум колонки: на 1440 остаётся один столбец,
+ * на 1920 — два, с треком слайдера ≥180px.
+ */
+.configurator-focus .configurator-settings {
+  container-type: inline-size;
+  container-name: config-settings;
+}
+
+@container config-settings (min-width: 36rem) {
+  .configurator-focus .configurator-settings [class*="min-[1700px]:grid-cols-2"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .configurator-focus .configurator-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Фокус: компактные слайдеры — без шкалы/пинов, значения остаются справа. */
+.configurator-focus .configurator-settings .range-marks,
+.configurator-focus .configurator-settings .range-pins {
+  display: none;
+}
+
+/* Фокус: плотнее вертикальные ритмы настроек. */
+.configurator-focus .configurator-settings section {
+  padding-top: 0.65rem;
+}
+
+.configurator-focus .configurator-settings .space-y-4 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 0.7rem;
+}
+
+.configurator-focus .configurator-settings .space-y-5 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 0.8rem;
+}
+
+.configurator-focus .configurator-settings .range-row {
+  margin-top: 0.4rem;
+}
+
+@media (min-width: 1024px) and (max-width: 1439px) {
+  .configurator-focus .configurator-settings section {
+    padding-top: 0.4rem;
+  }
+
+  .configurator-focus .configurator-settings .range-row {
+    margin-top: 0.25rem;
+  }
+}
+
+/* ─── Тёмная тема ─────────────────────────────────────────────────────── */
+html.dark {
+  color-scheme: dark;
+  background: #121212;
+  --color-ink: #f2ede4;
+  --color-ink-soft: #e6ded1;
+  --color-cream: #141210;
+  --color-cream-deep: #1d1a16;
+  --color-sand: #4c4438;
+  --color-copper: #d09563;
+  --color-copper-bright: #e7b184;
+  --color-glass: rgba(255, 255, 255, 0.06);
+  --color-glass-strong: rgba(255, 255, 255, 0.1);
+  --shadow-soft: 0 24px 70px -34px rgba(0, 0, 0, 0.7);
+  --shadow-glass:
+    0 18px 60px -24px rgba(0, 0, 0, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+html.dark body {
+  background: #121212;
+  color: var(--color-ink);
+}
+
+/* Плоский фон: убираем шумовую текстуру и декоративные свечения. */
+html.dark body::before {
+  display: none;
+}
+
+html.dark [aria-hidden][style*="radial-gradient"] {
+  display: none;
+}
+
+html.dark .section-pad,
+html.dark main {
+  background-color: transparent;
+}
+
+html.dark .bg-white,
+html.dark .bg-white\/30,
+html.dark .bg-white\/40,
+html.dark .bg-white\/50,
+html.dark .bg-white\/60,
+html.dark .bg-white\/70,
+html.dark .bg-white\/80,
+html.dark .bg-white\/90 {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+}
+
+html.dark .hover\:bg-white:hover,
+html.dark .hover\:bg-white\/40:hover,
+html.dark .hover\:bg-white\/50:hover,
+html.dark .hover\:bg-white\/70:hover {
+  background-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+html.dark .border-white\/50 {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+html.dark .studio-stage {
+  background: #1c1c1c;
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05),
+    0 24px 50px -46px rgba(0, 0, 0, 0.8);
+}
+
+html.dark .studio-panel {
+  background: #1a1a1a;
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: var(--shadow-soft);
+}
+
+html.dark .module-pill {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+html.dark .module-pill:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+html.dark .module-pill[data-selected="true"] {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+html.dark .kitchen-panel-split::before {
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(255, 255, 255, 0.08) 8%,
+    rgba(255, 255, 255, 0.08) 92%,
+    transparent 100%
+  );
+}
+
+/* Читаемость подписей и размерных линий на тёмной сцене */
+html.dark .studio-stage text {
+  fill: #d8d1c5;
+}
+html.dark .studio-stage [stroke="#8b857c"],
+html.dark .studio-stage [stroke="#b3ada3"] {
+  stroke: #a49c90;
+}
+
+/* Место под перетаскиваемый чип между чипами */
+.chip-drop-slot {
+  flex: 0 0 auto;
+  min-width: 1.4rem;
+  min-height: 1.65rem;
+  align-self: stretch;
+  border-radius: 0.55rem;
+  border: 1px dashed rgba(184, 120, 73, 0.55);
+  background: rgba(184, 120, 73, 0.08);
+  transition: width 0.12s ease, background 0.12s ease;
+}
+
+html.dark .chip-drop-slot {
+  border-color: rgba(224, 162, 112, 0.5);
+  background: rgba(224, 162, 112, 0.1);
+}
+
+/* Разметка высот на тёмной сцене: контраст текста и линий */
+html.dark .studio-stage [fill="#6f6356"],
+html.dark .studio-stage [fill="#5d5348"],
+html.dark .studio-stage [fill="#8d7f71"] {
+  fill: #d9d2c6;
+}
+html.dark .studio-stage [stroke="#8d7f71"],
+html.dark .studio-stage [stroke="#a99b8b"],
+html.dark .studio-stage [stroke="#8b857c"] {
+  stroke: #b9b1a5;
+}
+
+/* Ползунки в тёмной теме: трек должен быть виден, а не только риски */
+html.dark .range {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+html.dark .range::-moz-range-track {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+/* ─── Тёмная админка: карточки, поля, чипы ─────────────────────────────── */
+html.dark .card-surface {
+  background: rgba(255, 255, 255, 0.045);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 24px 60px -40px rgba(0, 0, 0, 0.8);
+}
+
+html.dark .input,
+html.dark .select {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: var(--color-ink);
+}
+
+html.dark .input::placeholder {
+  color: rgba(242, 237, 228, 0.35);
+}
+
+html.dark .chip {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: rgba(242, 237, 228, 0.8);
+}
+
+html.dark .chip-copper {
+  background: rgba(208, 149, 99, 0.16);
+  border-color: rgba(208, 149, 99, 0.4);
+  color: #f0c9a8;
+}
+
+html.dark .badge-demo {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: rgba(242, 237, 228, 0.75);
+}
+
+html.dark .field-label,
+html.dark .eyebrow {
+  color: rgba(242, 237, 228, 0.5);
+}
+
+/* ─── Предупреждающие плашки: читаемость в светлой и тёмной теме ───────── */
+.notice-warning {
+  border: 1px solid rgba(180, 83, 9, 0.28);
+  background: rgba(245, 158, 11, 0.1);
+  color: #7c2d12;
+}
+
+html.dark .notice-warning {
+  border-color: rgba(245, 158, 11, 0.38);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+}
+

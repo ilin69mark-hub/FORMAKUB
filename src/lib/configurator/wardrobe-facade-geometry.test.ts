@@ -79,7 +79,7 @@ describe("этап 3: накладные фасады шкафа", () => {
     const facade = wardrobeFacadeGeometry(base);
     const price = calculatePrice(base);
     expect(price.frontsCost).toBe(
-      Math.round(facade.totalAreaSqm * 5600 * 1.08),
+      Math.round(facade.totalAreaSqm * 5600),
     );
   });
 

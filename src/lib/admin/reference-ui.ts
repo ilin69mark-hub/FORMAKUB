@@ -13,7 +13,8 @@ import type { CatalogItem, ModulePreset } from "./schema";
 export const CATALOG_KIND_LABELS: Record<CatalogItem["catalog"], string> = {
   bodyMaterial: "Материалы корпуса",
   facadeMaterial: "Материалы фасадов",
-  facadeStyle: "Стили фасадов",
+  // Наценки отменены (2026-11-20): справочник исторический, множитель 1.
+  facadeStyle: "Стили фасадов (исторический, без наценки)",
   handle: "Ручки",
   countertop: "Столешницы",
   plinthMaterial: "Материалы цоколя",

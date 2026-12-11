@@ -8,6 +8,12 @@ import type { CatalogItem } from "@/lib/admin/schema";
 
 import { sectionMetadata } from "../_components/section-route";
 
+const COVERAGE_LABELS: Record<string, string> = {
+  CONFIRMED: "подтверждено",
+  PARTIAL: "частично",
+  NOT_FOUND: "не найдено",
+};
+
 export const metadata: Metadata = sectionMetadata("catalogs");
 export const dynamic = "force-dynamic";
 
@@ -29,9 +35,9 @@ export default async function AdminCatalogsPage({ searchParams }: PageProps) {
   return (
     <>
       <div className="mb-6 max-w-3xl">
-        <p className="eyebrow">02 / Calculation Admin</p>
+        <p className="eyebrow">Каталоги</p>
         <h1 className="font-display mt-3 text-3xl leading-tight text-ink sm:text-4xl">
-          {ADMIN_SECTIONS[2].title}
+          {ADMIN_SECTIONS.find((s) => s.id === "catalogs")?.title}
         </h1>
         <p className="body-copy mt-3">
           Материалы, фасады, столешницы и цоколь из фактического сервиса
@@ -46,13 +52,13 @@ export default async function AdminCatalogsPage({ searchParams }: PageProps) {
             </h2>
             <p className="mt-1 text-[0.7rem] text-ink/45">
               Целевая группировка интерфейса. Группа без отдельной коллекции
-              помечена PARTIAL/NOT_FOUND и не создаёт второй источник истины.
+              помечена как частичная (PARTIAL) или не найдена (NOT_FOUND) и не создаёт второй источник истины.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <span className="chip">CONFIRMED: {CATALOG_GROUPS.filter((g) => g.coverage === "CONFIRMED").length}</span>
-            <span className="chip">PARTIAL: {CATALOG_GROUPS.filter((g) => g.coverage === "PARTIAL").length}</span>
-            <span className="chip">NOT_FOUND: {CATALOG_GROUPS.filter((g) => g.coverage === "NOT_FOUND").length}</span>
+            <span className="chip">подтверждено: {CATALOG_GROUPS.filter((g) => g.coverage === "CONFIRMED").length}</span>
+            <span className="chip">частично: {CATALOG_GROUPS.filter((g) => g.coverage === "PARTIAL").length}</span>
+            <span className="chip">не найдено: {CATALOG_GROUPS.filter((g) => g.coverage === "NOT_FOUND").length}</span>
           </div>
         </div>
         <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -70,7 +76,7 @@ export default async function AdminCatalogsPage({ searchParams }: PageProps) {
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[0.7rem] font-semibold text-ink/82">{group.label}</p>
                 <span className="text-[0.52rem] font-bold uppercase tracking-[0.08em] text-ink/45">
-                  {group.coverage}
+                  {COVERAGE_LABELS[group.coverage] ?? group.coverage}
                 </span>
               </div>
               <p className="mt-1 text-[0.62rem] leading-relaxed text-ink/50">

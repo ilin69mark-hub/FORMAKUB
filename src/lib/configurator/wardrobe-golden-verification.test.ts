@@ -112,7 +112,7 @@ function manualChain(
 }
 
 describe("Wardrobe Golden: тарифы wardrobe-custom-promo (п.2)", () => {
-  it("mdf_pvc 8 400 ₽/м², стиль handleless ×1.08, «Без ручек» 0 ₽", async () => {
+  it("mdf_pvc 8 400 ₽/м², наценка стиля отменена (множитель 1), «Без ручек» 0 ₽", async () => {
     const config = scenarioConfig("wardrobe-custom-promo");
     expect(config.facadeMaterial).toBe("mdf_pvc");
     expect(config.facadeStyle).toBe("handleless");
@@ -132,7 +132,8 @@ describe("Wardrobe Golden: тарифы wardrobe-custom-promo (п.2)", () => {
       inputs,
       refOf(inputs, "facadeStyle", "handleless", "multiplier"),
     );
-    expect(styleMultiplier).toBeCloseTo(1.08, 10);
+    // Геометрия фасада отменена: множитель нейтрален.
+    expect(styleMultiplier).toBe(1);
 
     const handleRate = rateOf(inputs, refOf(inputs, "handle", "none", "rate"));
     expect(handleRate).toBe(0); // реально бесплатный вариант каталога
@@ -260,11 +261,11 @@ for (const name of ["wardrobe-default", "wardrobe-custom-promo"] as const) {
 
       // Промежуточные значения (зафиксировать явно).
       expect(components).toBe(
-        name === "wardrobe-default" ? 128287 : 154454,
+        name === "wardrobe-default" ? 125803 : 150237,
       );
-      expect(manual.subtotal).toBe(name === "wardrobe-default" ? 128300 : 154500);
-      expect(manual.discount).toBe(name === "wardrobe-default" ? 0 : 10800);
-      expect(manual.total).toBe(name === "wardrobe-default" ? 128300 : 143700);
+      expect(manual.subtotal).toBe(name === "wardrobe-default" ? 125800 : 150200);
+      expect(manual.discount).toBe(name === "wardrobe-default" ? 0 : 10500);
+      expect(manual.total).toBe(name === "wardrobe-default" ? 125800 : 139700);
 
       // Округление: все суммы кратны шагу 100 ₽, итог неотрицателен.
       expect(engine.subtotal % PRICING.rounding).toBe(0);

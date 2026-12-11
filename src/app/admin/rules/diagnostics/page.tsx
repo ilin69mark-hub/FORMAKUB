@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { BackLink } from "@/components/admin/BackLink";
 import { diagnoseManagedRules, diagnoseProjectRulesList } from "@/lib/admin/rules-diagnostics";
 
 export const dynamic = "force-dynamic";
@@ -32,9 +33,9 @@ export default async function RulesDiagnosticsPage() {
           Read-only: закреплённые снимки, применённые правила и причины проблем.
           Переходы, перерасчёт и публикация здесь не выполняются.
         </p>
-        <Link href="/admin/rules" className="text-sm underline">
-          ← Правила
-        </Link>
+        <BackLink fallbackHref="/admin/rules" className="text-sm underline">
+          ← Назад
+        </BackLink>
       </header>
 
       {storageIssues.length > 0 && (
@@ -46,12 +47,12 @@ export default async function RulesDiagnosticsPage() {
       )}
 
       <section className="space-y-1 rounded border p-3 text-sm">
-        <h2 className="font-semibold">Seed Managed Rules (D-7/D-8)</h2>
+        <h2 className="font-semibold">Начальные Managed Rules (D-7/D-8)</h2>
         <p>
           Ожидается правил: {rulesDiagnostics.expected}; отсутствует: {missingSeed}; конфликтов: {conflicts}; preliminary: {preliminary}.
         </p>
         <p className="text-neutral-600">
-          Preliminary-правила доступны для администрирования, но не публикуются (Q7-06/D-8).
+          Правила со статусом preliminary доступны для администрирования, но не публикуются (Q7-06/D-8).
         </p>
         {rulesDiagnostics.rules.length > 0 && (
           <details>

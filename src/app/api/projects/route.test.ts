@@ -57,9 +57,14 @@ describe("CA-T-306E: POST /api/projects", () => {
       ok: boolean;
       id: string;
       replay: boolean;
+      revisionId: string;
+      revisionNumber: number;
     };
     expect(firstBody.ok).toBe(true);
     expect(firstBody.replay).toBe(false);
+    /* Project Lifecycle: POST создаёт config_revision №1. */
+    expect(firstBody.revisionNumber).toBe(1);
+    expect(firstBody.revisionId).toMatch(/^[0-9a-f-]{36}$/);
 
     const second = await POST(
       request({ config: defaultKitchen() }, "route-create-1"),

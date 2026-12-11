@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   ADMIN_SECTIONS,
+  PRIMARY_SECTIONS,
   findSectionBySlug,
   groupSections,
 } from "./navigation";
@@ -28,9 +29,25 @@ describe("навигация Calculation Admin (CA-T-501)", () => {
     expect(ADMIN_SECTIONS[0].href).toBe("/admin");
   });
 
+  it("основное меню — 7 человеческих разделов, инженерные остаются доступными", () => {
+    expect(PRIMARY_SECTIONS.map((section) => section.id)).toEqual([
+      "overview",
+      "leads",
+      "projects",
+      "store",
+      "prices",
+      "notifications",
+      "system",
+    ]);
+    for (const hidden of ["parameters", "catalogs", "qa", "diagnostics"]) {
+      expect(PRIMARY_SECTIONS.some((section) => section.id === hidden)).toBe(false);
+      expect(ADMIN_SECTIONS.some((section) => section.id === hidden)).toBe(true);
+    }
+  });
+
   it("маршрут разрешается по slug; неизвестный — undefined", () => {
     expect(findSectionBySlug(undefined)?.id).toBe("overview");
-    expect(findSectionBySlug("prices")?.title).toBe("Цены и тарифы");
+    expect(findSectionBySlug("prices")?.title).toBe("Цены");
     expect(findSectionBySlug("calculations")?.href).toBe("/admin/calculations");
     expect(findSectionBySlug("unknown")).toBeUndefined();
   });

@@ -152,6 +152,57 @@ describe("CA-T-513: динамический максимум глубины", (
     expect(validateConfig(parsed(clamped))).toEqual([]);
   });
 
+  it("смена толщины фасада сохраняет полную глубину", () => {
+    const base = config({ material: "mdf", thickness: 16, depth: 50 });
+    const fullBefore = kitchenFullDepthMm(50, 16);
+    const next = withKitchenFacadeThickness(base, 22);
+    const lower = next.modules.find((module) => module.id === "m-base");
+
+    expect(next.facadeThickness).toBe(22);
+    expect(lower?.depth).toBe(49.4);
+    expect(kitchenFullDepthMm(lower?.depth ?? 0, 22)).toBeCloseTo(fullBefore, 5);
+  });
+
+  it("для всех утверждённых толщин полная глубина сохраняется", () => {
+    for (const material of ["ldsp", "mdf"] as const) {
+      const thicknesses = facadeThicknesses(material);
+      for (const from of thicknesses) {
+        for (const to of thicknesses) {
+          const base = config({ material, thickness: from, depth: 50 });
+          const fullBefore = kitchenFullDepthMm(50, from);
+          const next = withKitchenFacadeThickness(base, to);
+          const lower = next.modules.find((module) => module.id === "m-base");
+          expect(next.facadeThickness).toBe(to);
+          const fullAfter = kitchenFullDepthMm(lower?.depth ?? 0, to);
+          expect(Math.abs(fullAfter - fullBefore)).toBeLessThanOrEqual(0.1);
+          expect(validateConfig(parsed(next))).toEqual([]);
+        }
+      }
+    }
+  });
+
+  it("смена фасада пересчитывает габарит мойки под новую глубину корпуса", () => {
+    const base: KitchenConfig = {
+      ...config({ material: "mdf", thickness: 16, depth: 55.8 }),
+      modules: [
+        makeKitchenModule("sink", {
+          id: "m-sink",
+          width: 60,
+          depth: 55.8,
+          sinkWidth: 500,
+          sinkDepth: 500,
+        }),
+        makeKitchenModule("wall", { id: "m-wall", width: 80 }),
+      ],
+    };
+    const next = withKitchenFacadeThickness(base, 22);
+    const sink = next.modules.find((module) => module.id === "m-sink");
+
+    expect(sink?.depth).toBe(55.2);
+    expect(sink?.sinkDepth).toBeLessThan(500);
+    expect(validateConfig(parsed(next))).toEqual([]);
+  });
+
   it("толщина подбирается к ближайшему допустимому значению материала", () => {
     expect(snapFacadeThickness("ldsp", 19)).toBe(18);
     expect(snapFacadeThickness("ldsp", 17)).toBe(16);

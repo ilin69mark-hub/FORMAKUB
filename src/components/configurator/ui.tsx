@@ -110,7 +110,7 @@ export function HelpHint({
               <div
                 role="dialog"
                 aria-label={label}
-                className="fixed z-[120] w-[280px] rounded-xl border border-ink/10 bg-[#f7f2ea] p-3 text-[0.66rem] leading-relaxed text-ink/60 shadow-[0_18px_50px_-20px_rgba(22,19,16,0.45)]"
+                className="fixed z-[120] w-[280px] rounded-xl border border-ink/15 bg-cream p-3 text-[0.66rem] leading-relaxed text-ink/70 shadow-[0_18px_50px_-20px_rgba(22,19,16,0.45)]"
                 style={{ top: position.top, left: position.left }}
                 onClick={(event) => event.stopPropagation()}
               >
@@ -139,18 +139,30 @@ export function HelpHint({
 export function PanelSection({
   title,
   hint,
+  help,
+  action,
   children,
   className = "",
 }: {
   title: string;
   hint?: string;
+  /** Подсказка по значку «?» вместо абзаца под заголовком. */
+  help?: string;
+  /** Компактное действие справа от заголовка (например, удалить). */
+  action?: ReactNode;
   children: ReactNode;
   className?: string;
 }) {
   return (
     <section className={`border-t border-ink/10 pt-4 first:border-t-0 first:pt-0 ${className}`}>
-      <div className="mb-3">
-        <h3 className="text-[0.8rem] font-semibold tracking-tight">{title}</h3>
+      <div className="mb-2">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="flex items-center gap-1 text-[0.74rem] font-semibold leading-tight tracking-tight">
+            {title}
+            {help ? <HelpHint label={title}>{help}</HelpHint> : null}
+          </h3>
+          {action}
+        </div>
         {hint && <p className="mt-1 text-[0.64rem] leading-relaxed text-ink/42">{hint}</p>}
       </div>
       {children}
@@ -191,7 +203,7 @@ export function RangeMarks({
 
   return (
     <div
-      className={`relative mt-1 h-3.5 px-2 ${tone === "cream" ? "text-cream/40" : "text-ink/32"} ${className}`}
+      className={`range-marks relative mt-1 h-3.5 px-2 ${tone === "cream" ? "text-cream/40" : "text-ink/32"} ${className}`}
       aria-hidden="true"
     >
       {marks.map((mark) => {
@@ -221,6 +233,80 @@ export function RangeMarks({
   );
 }
 
+/** Числовой ввод значения рядом со шкалой (P1: ширина модуля). */
+function NumberInput({
+  label,
+  value,
+  min,
+  max,
+  step,
+  unit,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  unit: string;
+  disabled?: boolean;
+  onChange: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(value));
+  const [focused, setFocused] = useState(false);
+  /* Пока поле не в фокусе показываем актуальное значение из конфигурации. */
+  const shown = focused ? draft : String(value);
+
+  const commit = () => {
+    const parsed = Number(draft.replace(",", "."));
+    if (!Number.isFinite(parsed)) {
+      setDraft(String(value));
+      return;
+    }
+    const next = clamp(
+      step < 1 ? Number(parsed.toFixed(1)) : Math.round(parsed),
+      min,
+      max,
+    );
+    setDraft(String(next));
+    if (next !== value) onChange(next);
+  };
+
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      <input
+        type="number"
+        inputMode="decimal"
+        min={min}
+        max={max}
+        step={step}
+        value={shown}
+        disabled={disabled}
+        aria-label={`${label}: числовое значение`}
+        onFocus={() => setFocused(true)}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => {
+          setFocused(false);
+          commit();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            event.currentTarget.blur();
+          }
+          if (event.key === "Escape") {
+            setDraft(String(value));
+            event.currentTarget.blur();
+          }
+        }}
+        className="w-[3.3rem] rounded-md border border-ink/12 bg-white/40 px-1.5 py-0.5 text-right text-[0.7rem] font-semibold tabular-nums text-ink outline-none transition-colors [appearance:textfield] focus:border-copper/60 focus:bg-white/70 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+      />
+      <span className="text-[0.6rem] text-ink/45">{unit}</span>
+    </span>
+  );
+}
+
 export function RangeField({
   label,
   value,
@@ -232,6 +318,7 @@ export function RangeField({
   pins,
   hint,
   disabled,
+  numberInput,
   onChange,
 }: {
   label: string;
@@ -246,16 +333,21 @@ export function RangeField({
   hint?: ReactNode;
   /** Поле видимо, но не редактируется (например, занято другим допом). */
   disabled?: boolean;
+  /** P1: числовой ввод значения рядом с ползунком. */
+  numberInput?: boolean;
   onChange: (value: number) => void;
 }) {
-  const change = (next: number) =>
-    onChange(
-      clamp(
-        step < 1 ? Number(next.toFixed(1)) : Math.round(next),
-        min,
-        max,
-      ),
-    );
+  const change = (next: number) => {
+    /*
+     * Привязка к шагу относительно min (а не к целым числам): значения
+     * могут начинаться с дробного offset, например «Нижний ряд» =
+     * корпус + цоколь 10 см + столешница 3.8 см.
+     */
+    const snapped = min + Math.round((next - min) / step) * step;
+    const clamped = clamp(snapped, min, max);
+    const decimals = step < 1 || !Number.isInteger(min) ? 1 : 0;
+    onChange(Number(clamped.toFixed(decimals)));
+  };
   const span = Math.max(1, max - min);
 
   return (
@@ -265,11 +357,24 @@ export function RangeField({
           <span className="truncate">{label}</span>
           {hint ? <HelpHint label={label}>{hint}</HelpHint> : null}
         </span>
-        <span className="shrink-0 text-[0.7rem] font-bold text-ink">
-          {value} {unit}
-        </span>
+        {numberInput ? (
+          <NumberInput
+            label={label}
+            value={value}
+            min={min}
+            max={max}
+            step={step}
+            unit={unit}
+            disabled={disabled}
+            onChange={onChange}
+          />
+        ) : (
+          <span className="shrink-0 text-[0.7rem] font-bold text-ink">
+            {value} {unit}
+          </span>
+        )}
       </div>
-      <div className="mt-2 flex items-center gap-2">
+      <div className="range-row mt-2 flex items-center gap-2">
         <button
           type="button"
           onClick={() => change(value - step)}
@@ -292,8 +397,8 @@ export function RangeField({
             aria-label={label}
           />
           {pins && pins.length > 0 ? (
-            <div className="relative mt-0.5 h-1.5" aria-hidden="true">
-              {pins
+            <div className="range-pins relative mt-0.5 h-1.5" aria-hidden="true">
+              {Array.from(new Set(pins))
                 .filter((pin) => pin >= min && pin <= max)
                 .map((pin) => (
                   <span
@@ -346,21 +451,21 @@ export function ChoiceCard({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`rounded-xl border p-2.5 text-left transition-all disabled:cursor-not-allowed disabled:opacity-35 ${
+      className={`rounded-xl border p-2 text-left transition-all disabled:cursor-not-allowed disabled:opacity-35 ${
         selected
           ? "border-ink bg-white shadow-[0_2px_12px_-6px_rgba(22,19,16,0.4)]"
           : "border-ink/10 bg-white/30 hover:border-ink/25 hover:bg-white/60"
       }`}
       aria-pressed={selected}
     >
-      <div className="flex items-start justify-between gap-2">
-        <span className="text-[0.72rem] font-semibold leading-snug">{title}</span>
+      <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-0.5">
+        <span className="text-[0.68rem] font-semibold leading-tight">{title}</span>
         {meta && (
           <span className="shrink-0 text-[0.56rem] font-semibold text-ink/35">{meta}</span>
         )}
       </div>
       {description && (
-        <span className="mt-1 block text-[0.6rem] leading-relaxed text-ink/42">
+        <span className="mt-0.5 block text-[0.56rem] leading-snug text-ink/42">
           {description}
         </span>
       )}
@@ -373,29 +478,49 @@ export function SwatchField({
   finishes,
   value,
   onChange,
+  allowEmpty = false,
 }: {
   label: string;
   finishes: Finish[];
   value: string;
   onChange: (id: string) => void;
+  /** Не подсвечивать первый цвет, если значение не из этого списка. */
+  allowEmpty?: boolean;
 }) {
-  const selected = finishes.find((finish) => finish.id === value) ?? finishes[0];
+  const available = finishes.filter((finish) => !finish.hidden);
+  const selected = allowEmpty
+    ? available.find((finish) => finish.id === value)
+    : (available.find((finish) => finish.id === value) ??
+      available[0] ??
+      finishes.find((finish) => finish.id === value) ??
+      finishes[0]);
 
   return (
     <div>
       <div className="flex items-center justify-between gap-3">
-        <span className="text-[0.66rem] font-medium text-ink/50">{label}</span>
-        {selected && <span className="text-[0.62rem] font-semibold text-ink/60">{selected.name}</span>}
+        {/* Размеры выровнены с RangeField (вкладка «Состав»). */}
+        <span className="text-[0.68rem] font-medium text-ink/55">{label}</span>
+        {selected && (
+          <span className="text-[0.7rem] font-bold text-ink">{selected.name}</span>
+        )}
       </div>
-      <div className="mt-2 flex flex-wrap gap-2">
-        {finishes.map((finish) => (
+      {/* px-1.5: активный кружок имеет внешнее кольцо 4 px — не даём ему
+          подрезаться краем прокручиваемой панели. */}
+      <div className="mt-2 flex flex-wrap gap-2 px-1.5">
+        {available.map((finish) => (
           <button
             key={finish.id}
             type="button"
             onClick={() => onChange(finish.id)}
             className="swatch h-8 w-8"
             data-active={finish.id === value}
-            style={{ background: finish.hex, width: "2rem", height: "2rem" }}
+            style={{
+              background: finish.swatchUrl
+                ? `url("${finish.swatchUrl}") center / cover no-repeat`
+                : finish.hex,
+              width: "2rem",
+              height: "2rem",
+            }}
             aria-label={`${label}: ${finish.name}`}
             aria-pressed={finish.id === value}
             title={finish.name}
@@ -409,12 +534,15 @@ export function SwatchField({
 export function SwitchRow({
   title,
   description,
+  help,
   checked,
   onChange,
   disabled,
 }: {
   title: string;
   description?: string;
+  /** Подсказка по значку «?» вместо абзаца под заголовком. */
+  help?: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
@@ -422,9 +550,12 @@ export function SwitchRow({
   return (
     <div className="flex items-start justify-between gap-4 py-1">
       <div>
-        <div className="text-[0.72rem] font-semibold">{title}</div>
-        {description && (
-          <div className="mt-0.5 text-[0.6rem] leading-relaxed text-ink/42">{description}</div>
+        <div className="flex items-center gap-1 text-[0.68rem] font-semibold leading-tight">
+          {title}
+          {help ? <HelpHint label={title}>{help}</HelpHint> : null}
+        </div>
+        {description && !help && (
+          <div className="mt-0.5 text-[0.56rem] leading-snug text-ink/42">{description}</div>
         )}
       </div>
       <button
@@ -439,8 +570,8 @@ export function SwitchRow({
         }`}
       >
         <span
-          className={`absolute top-0.5 h-4 w-4 rounded-full bg-cream shadow-sm transition-transform ${
-            checked ? "translate-x-[1.1rem]" : "translate-x-0.5"
+          className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-cream shadow-sm transition-transform ${
+            checked ? "translate-x-4" : "translate-x-0"
           }`}
         />
       </button>

@@ -4,6 +4,8 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { PRICING } from "@/content/pricing";
+
 import { importPriceItems } from "./import";
 import type { ActorContext } from "./parameters";
 import {
@@ -100,12 +102,12 @@ describe("чтение версий (draft management)", () => {
     await importPriceItems(ACTOR);
 
     const draft = await getDraftVersion();
-    expect(draft?.id).toBe("price-demo-2026-01");
+    expect(draft?.id).toBe(`price-${PRICING.version}`);
     expect(draft?.status).toBe("draft");
 
     const versions = await listVersions();
     expect(versions.length).toBe(1);
-    expect(await getVersion("price-demo-2026-01")).toEqual(draft);
+    expect(await getVersion(`price-${PRICING.version}`)).toEqual(draft);
     expect(await getVersion("ghost")).toBeUndefined();
   });
 

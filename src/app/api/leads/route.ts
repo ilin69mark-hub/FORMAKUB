@@ -82,6 +82,9 @@ export async function POST(request: Request) {
       ...(parsed.data.projectId === undefined
         ? {}
         : { projectId: parsed.data.projectId }),
+      ...(parsed.data.revisionId === undefined
+        ? {}
+        : { revisionId: parsed.data.revisionId }),
     });
 
     if (!created.ok) {
@@ -101,6 +104,12 @@ export async function POST(request: Request) {
         leadId: created.lead.id,
         total: created.lead.price?.total ?? null,
         createdAt: created.lead.createdAt,
+        ...(created.lead.projectId === undefined
+          ? {}
+          : {
+              projectId: created.lead.projectId,
+              revisionId: created.lead.revisionId ?? null,
+            }),
       },
       {
         status: 201,

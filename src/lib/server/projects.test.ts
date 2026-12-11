@@ -578,23 +578,49 @@ describe("CA-T-306E: CREATE/RECALCULATE persistence", () => {
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
-    const updated = await recalc(created.project, "recalc-op-1");
+    // Project Lifecycle: пересчёт при неизменном breakdown — no-op, поэтому
+    // для нового события публикуется версия с другими ценами.
+    const snapshot = bootstrap.pricingDraft.snapshot.map((item) => ({
+      ...item,
+      amount: item.amount + 1000,
+    }));
+    addPublishedVersion("price-2026.12.9", 9, snapshot);
+
+    const updated = await recalc(created.project, "recalc-op-1", {
+      targetPriceVersionId: "price-2026.12.9",
+    });
     expect(updated.ok).toBe(true);
     if (!updated.ok) return;
 
     expect(updated.project.config).toEqual(created.project.config);
     expect(updated.project.pins).toEqual(created.project.pins);
     expect(updated.project.createdAt).toBe(created.project.createdAt);
-    expect(updated.project.priceVersion).toBe(created.project.priceVersion);
+    expect(updated.project.priceVersion).toBe("price-2026.12.9");
     expect(updated.project.priceHistory).toHaveLength(2);
 
     const event = updated.project.priceHistory![1]!;
     expect(event.reason).toBe("manual_recalc");
+    expect(event.kind).toBe("price_event");
     expect(event.oldPrice).toBe(created.project.price.total);
     expect(event.newPrice).toBe(updated.project.price.total);
     expect(event.delta).toBe(updated.project.price.total - created.project.price.total);
     expect(event.fromPriceVersionId).toBe(created.project.priceVersion);
-    expect(event.toPriceVersionId).toBe(created.project.priceVersion);
+    expect(event.toPriceVersionId).toBe("price-2026.12.9");
+  });
+
+  it("RECALCULATE при неизменном breakdown — no-op без события", async () => {
+    const created = await saveProject({
+      config: defaultKitchen(),
+      operationId: "recalc-noop-create",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const updated = await recalc(created.project, "recalc-noop");
+    expect(updated.ok).toBe(true);
+    if (!updated.ok) return;
+    expect(updated.noop).toBe(true);
+    expect(updated.project.priceHistory).toHaveLength(1);
   });
 
   it("GET после RECALCULATE возвращает новый сохранённый snapshot", async () => {
@@ -632,11 +658,21 @@ describe("CA-T-306E: CREATE/RECALCULATE persistence", () => {
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
-    const first = await recalc(created.project, "recalc-replay");
+    const snapshot = bootstrap.pricingDraft.snapshot.map((item) => ({
+      ...item,
+      amount: item.amount + 1000,
+    }));
+    addPublishedVersion("price-2026.12.10", 10, snapshot);
+
+    const first = await recalc(created.project, "recalc-replay", {
+      targetPriceVersionId: "price-2026.12.10",
+    });
     expect(first.ok).toBe(true);
     if (!first.ok) return;
 
-    const second = await recalc(created.project, "recalc-replay");
+    const second = await recalc(created.project, "recalc-replay", {
+      targetPriceVersionId: "price-2026.12.10",
+    });
     expect(second.ok).toBe(true);
     if (!second.ok) return;
     expect(second.replay).toBe(true);
@@ -651,7 +687,15 @@ describe("CA-T-306E: CREATE/RECALCULATE persistence", () => {
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
-    const first = await recalc(created.project, "recalc-replay-price");
+    const snapshot = bootstrap.pricingDraft.snapshot.map((item) => ({
+      ...item,
+      amount: item.amount + 1000,
+    }));
+    addPublishedVersion("price-2026.12.11", 11, snapshot);
+
+    const first = await recalc(created.project, "recalc-replay-price", {
+      targetPriceVersionId: "price-2026.12.11",
+    });
     expect(first.ok).toBe(true);
     if (!first.ok) return;
 
@@ -665,7 +709,9 @@ describe("CA-T-306E: CREATE/RECALCULATE persistence", () => {
     history[1]!.breakdown.total = savedTotal;
     writeFileSync(path.join(dir, "projects.json"), JSON.stringify(onDisk), "utf8");
 
-    const second = await recalc(created.project, "recalc-replay-price");
+    const second = await recalc(created.project, "recalc-replay-price", {
+      targetPriceVersionId: "price-2026.12.11",
+    });
     expect(second.ok).toBe(true);
     if (!second.ok) return;
     expect(second.replay).toBe(true);
@@ -681,7 +727,15 @@ describe("CA-T-306E: CREATE/RECALCULATE persistence", () => {
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
-    const first = await recalc(created.project, "recalc-conflict");
+    const snapshot = bootstrap.pricingDraft.snapshot.map((item) => ({
+      ...item,
+      amount: item.amount + 1000,
+    }));
+    addPublishedVersion("price-2026.12.12", 12, snapshot);
+
+    const first = await recalc(created.project, "recalc-conflict", {
+      targetPriceVersionId: "price-2026.12.12",
+    });
     expect(first.ok).toBe(true);
     if (!first.ok) return;
 
@@ -706,7 +760,15 @@ describe("CA-T-306E: CREATE/RECALCULATE persistence", () => {
     delete onDisk[0]!.priceHistory;
     writeFileSync(path.join(dir, "projects.json"), JSON.stringify(onDisk), "utf8");
 
-    const updated = await recalc(created.project, "legacy-recalc");
+    const snapshot = bootstrap.pricingDraft.snapshot.map((item) => ({
+      ...item,
+      amount: item.amount + 1000,
+    }));
+    addPublishedVersion("price-2026.12.13", 13, snapshot);
+
+    const updated = await recalc(created.project, "legacy-recalc", {
+      targetPriceVersionId: "price-2026.12.13",
+    });
     expect(updated.ok).toBe(true);
     if (!updated.ok) return;
     expect(updated.project.priceHistory).toHaveLength(1);
@@ -721,9 +783,19 @@ describe("CA-T-306E: CREATE/RECALCULATE persistence", () => {
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
+    const snapshot = bootstrap.pricingDraft.snapshot.map((item) => ({
+      ...item,
+      amount: item.amount + 1000,
+    }));
+    addPublishedVersion("price-2026.12.14", 14, snapshot);
+
     const [first, second] = await Promise.all([
-      recalc(created.project, "concurrent-replay"),
-      recalc(created.project, "concurrent-replay"),
+      recalc(created.project, "concurrent-replay", {
+        targetPriceVersionId: "price-2026.12.14",
+      }),
+      recalc(created.project, "concurrent-replay", {
+        targetPriceVersionId: "price-2026.12.14",
+      }),
     ]);
     expect(first.ok).toBe(true);
     expect(second.ok).toBe(true);
@@ -1009,10 +1081,30 @@ describe("независимые параметры геометрии нижн�
     if (!saved.ok) return;
     expect(saved.project.config.facadeMaterial).toBe("mdf");
 
+    const snapshot = bootstrap.pricingDraft.snapshot.map((item) => ({
+      ...item,
+      amount: item.amount + 1000,
+    }));
+    const versions = JSON.parse(
+      readFileSync(path.join(dir, "pricing-versions.json"), "utf8"),
+    ) as Array<Record<string, unknown>>;
+    writeCollection("pricing-versions.json", [
+      ...versions,
+      {
+        ...bootstrap.pricingDraft,
+        id: "price-2026.12.15",
+        status: "published",
+        publishedAt: NOW,
+        publishedBy: "test",
+        publishedSeq: 15,
+        snapshot,
+      },
+    ]);
+
     const recalculated = await recalculateProject({
       projectId: saved.project.id,
       operationId: "recalc-after-replacement",
-      targetPriceVersionId: saved.project.priceVersion!,
+      targetPriceVersionId: "price-2026.12.15",
       expectedProjectCalcVersion: saved.project.calcVersion!,
       requiredExecutedCalcVersion: BUILD_CALC_VERSION,
       expectedSourcePriceVersion: saved.project.priceVersion ?? null,

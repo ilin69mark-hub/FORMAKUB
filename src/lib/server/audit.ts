@@ -62,6 +62,26 @@ export const auditActionSchema = z.enum([
   "price.update",
   "price.publish",
   "project.recalc.run",
+  "lead.update",
+  "lead.note",
+  "project.economics_update",
+  "project.update",
+  "project.file_upload",
+  "project.file_delete",
+  "project.status_update",
+  // NOTIFY-1: напоминания и внешние каналы
+  "notification.settings_update",
+  "notification.send",
+  "notification.retry",
+  // P-ARCHIVE-1: архив материалов (декор/толщина)
+  "material.archive",
+  "material.restore",
+  // STORE-1: витрина и заказы
+  "store.product_create",
+  "store.product_update",
+  "store.order_create",
+  "store.order_update",
+  "store.settings_update",
 ]);
 
 export type AuditAction = z.infer<typeof auditActionSchema>;

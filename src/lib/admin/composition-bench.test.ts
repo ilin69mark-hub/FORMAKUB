@@ -15,7 +15,7 @@ import { getCompositionBoard } from "./composition-board";
 import { updateCollection } from "@/lib/server/store";
 
 let dir = "";
-const types = ["base", "sink", "hob", "drawers", "wall", "tall", "oven", "bottle"] as const;
+const types = ["base", "sink", "hob", "hobOven", "drawers", "wall", "tall", "oven", "bottle"] as const;
 
 function lines(): CompositionLine[] {
   return types.map((moduleType, i) => ({
@@ -92,5 +92,6 @@ describe("composition benchmark", () => {
         `[composition-bench] n=${count} list=${listMs.toFixed(1)}ms one=${oneMs.toFixed(1)}ms validate=${validateMs.toFixed(1)}ms board=${boardMs.toFixed(1)}ms`,
       );
     }
-  });
+    // Бенчмарк только логирует замеры; под полным параллельным прогоном 5 с мало.
+  }, 30_000);
 });

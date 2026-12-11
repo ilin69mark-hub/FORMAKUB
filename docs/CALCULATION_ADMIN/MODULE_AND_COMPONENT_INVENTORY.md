@@ -40,7 +40,7 @@
 
 ## Раздел 2. Фактический каталог кухни
 
-### 2.1. Модули (8 типов)
+### 2.1. Модули (9 типов)
 
 Объявление: `src/content/catalog.ts:336–503` (`KITCHEN_MODULES`). Использование: `defaults.ts` (дефолты), `validation.ts:104–134` (границы), `engine.ts:739`/`pricing.ts:344` (пресет `basePrice`), `KitchenPanel.tsx` (UI «Добавить модуль»), `supports.ts` (`MODULE_LOAD_KG`), `bootstrap.ts:467–489` (Admin `ModulePreset`, family=`kitchen`), `golden.fixtures.ts`.
 
@@ -49,6 +49,7 @@
 | 1 | `base` — Нижний шкаф | floor | 40–120 (60) | 70–85 (85) | 40–58 (55.8) | 8 200 | `shelves` 0–5 (деф.1), `drawers`=0 |
 | 2 | `sink` — Модуль под мойку | floor | 40–120 (60), шаг 5 | 70–85 (85) | 40–58 (55.8) | 11 400 | `sinkWidth` 300–1100 мм, `sinkDepth` 300–500 мм, `sinkPosition` left/center/right, `sinkOffset`, `sinkCutout` {width,depth}, `sinkFacades` 2\|3, `sinkStorage[]` {shelves 0–3, drawers 0–3, bottle 15\|20\|30}, legacy-флаг `sinkPartition` |
 | 3 | `hob` — Модуль под варочную | floor | 50–100 (60) | 70–85 (85) | 40–58 (55.8) | 10 400 | `shelves` 0–5 (деф.1) |
+| 4 | `hobOven` — Варочная + духовка | floor | **60–60 (60)**, не настраивается | 70–85 (85) | 55–58 (55.8) | 11 600 | `hobOvenFill` = drawer \| blank (ящик под духовкой или глухой фасад); `shelves`=0, `drawers`=0; ниша без ХДФ, вентзазор 30 мм (20–40), усиленный горизонт; «Техника не входит в расчёт»; перекрёстно ≤1 с `hob` и `oven` |
 | 4 | `drawers` — Блок ящиков | floor | 40–100 (60) | 70–85 (85) | 40–58 (55.8) | 12 100 | `drawers` **2–4** (`KITCHEN_LIMITS.minDrawers/maxDrawers`, `validation.ts:160–172`), `shelves`=0 |
 | 5 | `wall` — Верхний шкаф | upper | 40–100 (60) | 60–140 (72) | 30–40 (35) | 6 800 | `shelves` 0–5 (деф.1) |
 | 6 | `tall` — Пенал | floor | 40–120 (60) | 200–277 (220) | 55–60 (60) | 15 800 | `shelves` 0–5 (деф.4) |
@@ -59,7 +60,7 @@
 
 **Слоистость диапазонов (VERIFIED):** zod-схема шире (`schema.ts:38–42`: ширина 15–200, высота 40–280, глубина 20–80), сужение — по пресету в `validation.ts:104–134`. Общие лимиты: `KITCHEN_LIMITS` (`catalog.ts:531–548`): модулей 2–25, мин. ширина 80 см, ≤1 мойки/варочной/духовки, полок ≤5, цоколь 10–15 см, `wallGapAboveCountertop`=56.
 
-**Ширины строк:** нижний ряд в расчёт столешницы входят `base|sink|hob|drawers|bottle` (`pricing.ts:178–182`); верхний ряд — отдельная строка, предупреждение при выступе >20 см (`validation.ts:218`).
+**Ширины строк:** нижний ряд в расчёт столешницы входят `base|sink|hob|hobOven|drawers|bottle` (`pricing.ts:178–182`); верхний ряд — отдельная строка, предупреждение при выступе >20 см (`validation.ts:218`).
 
 ### 2.2. Состав модуля: корпус, фасады, полки, перегородки, фурнитура, крепёж, комплектующие
 
@@ -70,7 +71,7 @@
 - Число створок: `facadeDoorCount(width)` = ширина >60 см → 2, иначе 1 (`facade-geometry.ts:88`).
 - `drawers` — стопка фронтов `facadeStack()` с зазором 0.2 см; фасады считаются по фактической площади панелей.
 - `sink` — динамическая раскладка `sinkLayout()` (`sink.ts:1416`): 2 или 3 створки (`sinkFacadeCount`; 3-й фасад от 100 см, `threeDoorMinWidth`), авто-перегородки (`partitionMinWidth`=65 см), зоны: коммуникации (без полок/ящиков), секции хранения (полки 0–3 / ящики 0–3 / бутылочница), крайняя секция под бутылочницу (`isBottleEdgeSection`), конфликты перегородок с мойкой (`sinkPartitionConflicts`).
-- Стиль × multiplier: `flat` 1.00, `shaker` 1.16, `handleless` 1.08 (`catalog.ts:505–529`).
+- Стили фасадов: наценки **отменены** (2026-11-20). `FACADE_STYLES` остаётся историческим справочником админки с множителем 1 (`catalog.ts:505–529`); фасад всегда ровный, поле `facadeStyle` хранится для совместимости и в расчёте не участвует.
 
 **Полки (PRICING):** `shelfTotal × 1 100 ₽` (`PRICING.kitchen.shelf`); для мойки полки берутся из `sinkStorage` (legacy `unit.shelves` игнорируется при наличии `sinkStorage` — `pricing.ts:407`, `engine.ts:783`).
 
@@ -150,18 +151,16 @@
 
 ### B. Столешницы и стеновые панели
 
-**Типы (CATALOG+PRICING)** — `catalog.ts:159–238`, 6 материалов:
+**Типы (CATALOG+PRICING)** — `catalog.ts`, 4 материала (2026-11-20: ЛДСП+HPL и массив сняты):
 
 | ID | Тариф ₽/м | Толщины мм (деф.) |
 |---|---:|---|
-| `ldsp_hpl` | 9 500 | 26, 28, 38 (38) |
-| `compact_hpl` | 9 500 | 6, 8, 10, 12, 13 (12) |
-| `acrylic` | 16 800 | 12, 20, 30, 40 (20) |
-| `quartz` | 22 400 | 12, 20, 30 (20) |
+| `compact_hpl` | 9 500 | 26, 28, 38 (26) |
+| `acrylic` | 16 800 | 30, 40 (30) |
+| `quartz` | 22 400 | 20, 30, 40 (20) |
 | `porcelain` | 29 400 | 8, 9, 10, 11 (10) |
-| `solid_wood` | 29 400 | 27, 40 (40) |
 
-+ legacy-маппинг `COUNTERTOP_LEGACY_MAP` (`laminate→compact_hpl`, `stone→porcelain`).
++ legacy-маппинг `COUNTERTOP_LEGACY_MAP` (`laminate→compact_hpl`, `stone→porcelain`, `ldsp_hpl→compact_hpl`, `solid_wood→quartz`).
 
 - **Расчёт длины:** `kitchenCountertopWidth()` = Σ ширины `base|sink|hob|drawers|bottle` / 100 м × `ratePerLinearMeter` (`pricing.ts:455–458`, `engine.ts:822–827`). **Площадь не считается; толщина на цену не влияет** (только snap в UI + геометрия света/высоты: `lighting.ts:132`, `geometry.ts:74`).
 - **Вырезы:** `sinkCutout` {width,depth} — хранится в конфиге, валидируется (`validation.ts:455–468`), влияет на зону коммуникаций (`sink.ts:769`), но **цена — фиксированная 3 800 ₽ за модуль**, не зависит от размера; `hobCutout` 2 800 ₽ и `ovenNiches` 2 200 ₽ — фикс. за модуль.
@@ -174,7 +173,7 @@
 
 | Элемент | Кухня | Шкаф |
 |---|---|---|
-| Цоколь: материал | 5 материалов (`ldsp`1600, `mdf`2200, `plastic`2600, `aluminum`4400, `stainless`6200 ₽/м), толщины по материалу, 10 исполнений со `rateDelta` (−120…+700 ₽/м, signed-дельты `import.ts:247–254`) — `content/plinth.ts` | **нет выбора**: фикс. высота 80 мм (литерал), inset 50 мм, ставка 1 600 ₽/м (`PRICING.wardrobe.plinthPerMeter`) |
+| Цоколь: материал | 3 материала (`ldsp`1600, `mdf`2200, `plastic`2600 ₽/м), толщины по материалу, 5 исполнений со `rateDelta` (0…+700 ₽/м, signed-дельты `import.ts:247–254`) — `content/plinth.ts`. 2026-11-20: алюминий и нержавейка сняты | **нет выбора**: фикс. высота 80 мм (литерал), inset 50 мм, ставка 1 600 ₽/м (`PRICING.wardrobe.plinthPerMeter`) |
 | Длина цоколя | ширина нижнего ряда (`pricing.ts:460–477`), высота 10–15 см (UI) | ширина шкафа (`engine.ts:972`) |
 | Крепление цоколя | `clips` / `hidden` (`PLINTH_MOUNTS`) → клипсы 60/65 ₽ × передние опоры или винты 9/12 ₽ × передние опоры (`supports.ts:270–271`), UI есть (`SharedPanels.tsx:499`) | нет (нет опор) |
 | Регулируемые ножки | 2 системы: `standard` (отступ 4 см, пролёт 60 см, нагрузка 40 кг, ножка 420 ₽) / `heavy` (5/45/70, 690 ₽). Количество — алгоритм `positionsForModule`: спан, нагрузка (`MODULE_LOAD_KG`: base 55, sink 75, hob 65, drawers 80, tall 130, oven 110, bottle 35 кг, масштаб по ширине к референсу), правило пеналов; перед+зад; UI-счётчик есть (`SharedPanels.tsx:693`), **выбор системы в UI нет** (всегда дефолт `standard`) | **отсутствуют** (`computeSupports(KitchenConfig)` — шкаф не обслуживается) |
@@ -255,10 +254,10 @@
 | **Задняя стенка** | ХДФ 3 мм | фикс. | `geometry.ts:7`, `schema.ts:238` | Нет | выбора материала/толщины нет |
 | **Материалы ящиков** | — | 16/16/16/3 мм, `overlay-bottom` — литералы | `schema.ts:171–177` | Нет (в составе фикс. цены) | типизированы, не редактируются |
 | **Столешницы** | 6 (раздел 4/B) | 6 наборов толщин | `catalog.ts:159–238` | Да (₽/м) | legacy-маппинг 2 id |
-| **Цоколь** | `ldsp/mdf/plastic/aluminum/stainless` | толщины [16,18]/[16]/[8,10]/[1,1.5,2]/[0.8,1,1.5]; 10 исполнений (`pvc2/pvc04/paint/film/mat/gloss/anodized/powder/brushed/mirror`) | `content/plinth.ts` | Да (база + `rateDelta`) | snap толщины/исполнения; шкаф — без выбора материала |
+| **Цоколь** | `ldsp/mdf/plastic` | толщины [16]/[16]/[13]; 5 исполнений (`pvc2/paint/film/mat/gloss`); крепление только клипсы | `content/plinth.ts` | Да (база + `rateDelta`) | snap толщины/исполнения; шкаф — без выбора материала |
 | **Кромка** | только шкаф: `pvc04`, `pvc1`, `pvc2` | 0.4 / 1 / 2 мм → 5 / 15 / 30 ₽/м | `PRICING.wardrobe.edge*` (`pricing.ts:58–60`), правило `wardrobe-edge.ts` | **Да (только шкаф)** | кухня — **кромка в расчёте отсутствует** |
 | **LED-ленты** | `led-24v-4w8` … `led-12v-19w2` (8) | 12/24 В, 4.8/9.6/14.4/19.2 Вт/м, 740–1 900 ₽/м, `source="preliminary"` | `content/lighting.ts:150–231` | Да | подбор `findLedStrip(power, voltage)` |
-| **Прочее** | стили фасадов `flat/shaker/handleless` | ×1.00/×1.16/×1.08 | `catalog.ts:505–529` | Да | — |
+| **Прочее** | стили фасадов `flat/shaker/handleless` | множитель 1 у всех (наценки отменены 2026-11-20) | `catalog.ts:505–529` | **Нет (справочник)** | `facadeStyle` не влияет на цену |
 
 ---
 

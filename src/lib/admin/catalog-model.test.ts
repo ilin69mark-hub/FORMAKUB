@@ -21,9 +21,21 @@ describe("catalog-model: группы и покрытие", () => {
     expect(kinds.filter((kind) => !covered.has(kind))).toEqual([]);
   });
 
-  it("все 8 типов кухни описаны и сгруппированы без фиктивных модулей", () => {
+  it("все 11 типов кухни описаны и сгруппированы без фиктивных модулей", () => {
     expect(MODULE_COMPOSITION.map((item) => item.type).sort()).toEqual(
-      ["base", "bottle", "drawers", "hob", "oven", "sink", "tall", "wall"],
+      [
+        "base",
+        "bottle",
+        "corner",
+        "drawers",
+        "hob",
+        "hobOven",
+        "oven",
+        "sink",
+        "tall",
+        "wall",
+        "wallCorner",
+      ],
     );
     expect(moduleCoverageIssues()).toEqual([]);
     for (const group of KITCHEN_MODULE_GROUPS) {

@@ -337,75 +337,48 @@ describe("TG-C3: столешница отдельного модуля bottle",
 });
 
 describe("TG-H1: независимые копии supports/lighting внутри engine.ts", () => {
-  it("опоры: положения и количество по F-SL-01/02 для базового и пенала", async () => {
+  it("опоры: таблица владельца — 4 у базы, 4 у пенала 60, пенал на усиленной системе", async () => {
     const config: KitchenConfig = {
       ...defaultKitchen(),
       modules: [
-        makeKitchenModule("base", { id: "h-base", width: 60 }),
-        makeKitchenModule("tall", { id: "h-tall", width: 60, height: 220, shelves: 4 }),
-        makeKitchenModule("wall", { id: "h-wall", width: 60 }),
+        makeKitchenModule("base", { id: "c-base", width: 60, height: 85 }),
+        makeKitchenModule("tall", { id: "c-tall", width: 60, height: 220 }),
+        makeKitchenModule("wall", { id: "c-wall", width: 60 }),
       ],
       underCabinetLighting: false,
     };
     const inputs = await inputsFor(config);
-    const system = inputs.catalogs.find(
-      (item) => item.catalog === "supportSystem" && item.id === "standard",
-    );
-    if (!system) throw new Error("нет supportSystem:standard");
-    const attrs = system.attrs as {
-      edgeInsetCm: number;
-      maxSpanCm: number;
-      maxLoadKgPerLeg: number;
-      clipsPerLeg: number;
-      tallAnchorSpacingCm: number;
-      tallCenterLegWidthCm: number;
-    };
-    expect(attrs).toMatchObject({
-      edgeInsetCm: 4,
-      maxSpanCm: 60,
-      maxLoadKgPerLeg: 40,
-      clipsPerLeg: 1,
-      tallAnchorSpacingCm: 120,
-      tallCenterLegWidthCm: 60,
-    });
-    const minLegSpacing = Number(inputs.parameters["engine.supports.minLegSpacingCm"]);
-    const mergeTolerance = Number(inputs.parameters["engine.supports.mergeToleranceCm"]);
-    expect(minLegSpacing).toBe(8);
-    expect(mergeTolerance).toBe(1.5);
 
-    // Ручной пересчёт по F-SL-01/02 (base 60 см):
-    //   edgeInset = clamp(round(4), 1, floor(60/4)) = 4; inner = 52;
-    //   span = max(2, ceil(52/60)+1) = 2;
-    //   load = 55 × 60/60 = 55 → max(2, ceil(55/80)) = 2;
-    //   maxBySpacing = floor(52/8)+1 = 7; target = 2 → count = 2;
-    //   позиции: 4 и 56 → 2 опоры на переднюю стенку → 4 ноги.
-    // Пенал 60 см (tall, высота 220):
-    //   tallRule = 3 (60 ≥ tallCenterLegWidthCm); span = 2; load = 130 → 2;
-    //   count = 3 → позиции 4 / 30 / 56 (tall-center сливается с span при
-    //   |Δx| = 0 ≤ 1.5) → 3 опоры → 6 ног;
-    //   anchors = max(1, ceil(220/120)) = 2.
+    // База 60 см: 4 опоры (2 пары). Пенал 60 см: 4 опоры по таблице,
+    // система — усиленная (отдельная позиция прайса).
+    // anchors = max(1, ceil(220 / 110)) = 2.
     const breakdown = calculateBreakdown(config, inputs);
     const supports = lineOf(breakdown, "kitchen.supports");
-    expect(supports).toMatchObject({ legs: 10, frontLegs: 5, backLegs: 5 });
+    expect(supports).toMatchObject({ legs: 8, frontLegs: 4, backLegs: 4 });
 
-    const legRate = refRate(inputs, "supportSystem", "standard", "legPrice");
-    expect(legRate).toBeGreaterThan(0);
-    expect(supports.amount).toBe(10 * legRate);
+    const baseLegRate = refRate(inputs, "supportSystem", "standard", "legPrice");
+    const heavyLegRate = refRate(inputs, "supportSystem", "heavy", "legPrice");
+    expect(supports.amount).toBe(4 * baseLegRate + 4 * heavyLegRate);
 
     const clips = lineOf(breakdown, "kitchen.supportClips");
-    expect(clips).toMatchObject({ clips: 5, amount: 5 * refRate(inputs, "supportSystem", "standard", "clipPrice") });
+    // База: 2 пары × 1 клипс; пенал (усиленная): 2 пары × 2 клипса.
+    expect(clips).toMatchObject({
+      clips: 6,
+      amount: 2 * refRate(inputs, "supportSystem", "standard", "clipPrice") +
+        4 * refRate(inputs, "supportSystem", "heavy", "clipPrice"),
+    });
 
     const anchors = lineOf(breakdown, "kitchen.supportAnchors");
     expect(anchors).toMatchObject({
       anchors: 2,
-      amount: 2 * refRate(inputs, "supportSystem", "standard", "anchorPrice"),
+      amount: 2 * refRate(inputs, "supportSystem", "heavy", "anchorPrice"),
     });
 
-    // Опоры считаются только для нижнего ряда: верхний модуль не даёт ног.
+    // Опоры считаются только для нижнего ряда.
     expect(breakdown.lines.filter((line) => line.id === "kitchen.supports")).toHaveLength(1);
   });
 
-  it("опоры: верхняя граница maxBySpacing ограничивает count (параметрический тест)", async () => {
+  it("опоры: ширина 90–100 см даёт 5 опор, 120 см — 6", async () => {
     const base = (width: number): KitchenConfig => ({
       ...defaultKitchen(),
       modules: [
@@ -414,22 +387,17 @@ describe("TG-H1: независимые копии supports/lighting внутр�
       ],
       underCabinetLighting: false,
     });
-
-    const inputs = await inputsFor(base(69));
-
-    // Опубликованный minLegSpacingCm = 8: maxBySpacing = floor(61/8)+1 = 8,
-    // target = span = ceil(61/60)+1 = 3 → count = 3 → позиции 4 / 34.5 / 65
-    // → 3 опоры на переднюю стенку → 6 ног. Ветка ограничения не связана.
-    const published = calculateBreakdown(base(69), inputs);
-    expect(lineOf(published, "kitchen.supports")).toMatchObject({ legs: 6, frontLegs: 3 });
-
-    // Гипотетический minLegSpacingCm = 60: maxBySpacing = floor(61/60)+1 = 2,
-    // target = 3 → count = min(3, max(2, 2)) = 2 → только краевые позиции
-    // 4 / 65 → 2 опоры → 4 ноги. Ровно эта ветка выживала у мутанта M17.
-    const wide = structuredClone(inputs);
-    (wide.parameters as Record<string, unknown>)["engine.supports.minLegSpacingCm"] = 60;
-    const clamped = calculateBreakdown(base(69), wide);
-    expect(lineOf(clamped, "kitchen.supports")).toMatchObject({ legs: 4, frontLegs: 2 });
+    const cases: Array<[number, number]> = [
+      [80, 4],
+      [90, 5],
+      [100, 5],
+      [120, 6],
+    ];
+    for (const [width, legs] of cases) {
+      const inputs = await inputsFor(base(width));
+      const breakdown = calculateBreakdown(base(width), inputs);
+      expect(lineOf(breakdown, "kitchen.supports"), `${width} см`).toMatchObject({ legs });
+    }
   });
 
   it("подсветка: длина, разбивка бегов и комплект по F-SL-04/05/06 (короткий ряд)", async () => {
@@ -668,5 +636,29 @@ describe("TG-H2: негативные проверки guard-ов Engine (fail-c
     expect(() => calculateBreakdown(config, broken)).toThrow(
       /rules\.rounding невалиден/,
     );
+  });
+});
+
+describe("engine v1: цена декора материала", () => {
+  it("цена корпуса берётся из rules.materialPrices", async () => {
+    const config = defaultKitchen();
+    const inputs = await inputsFor(config);
+    const base = calculateBreakdown(config, inputs);
+    const key = `v2.material.ldsp16.${config.bodyFinish}`;
+    const overridden = calculateBreakdown(config, {
+      ...inputs,
+      priceSnapshot: {
+        ...inputs.priceSnapshot,
+        rules: {
+          ...inputs.priceSnapshot.rules,
+          materialPrices: { [key]: 9000 },
+        },
+      },
+    });
+    const baseLine = base.lines.find((line) => line.id === "kitchen.body")!;
+    const overriddenLine = overridden.lines.find(
+      (line) => line.id === "kitchen.body",
+    )!;
+    expect(overriddenLine.amount).toBeGreaterThan(baseLine.amount);
   });
 });

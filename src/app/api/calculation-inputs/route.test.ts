@@ -94,8 +94,8 @@ describe("CA-T-306C: read-only CalculationInputs endpoint", () => {
     expect(inputs.presets.length).toBeGreaterThan(0);
     expect(inputs.parameters["engine.lighting.psuMargin"]).toBe(1.25);
     expect(inputs.priceSnapshot.signedAdjustments).toContainEqual({
-      key: "plinth:ldsp:pvc04",
-      amount: -120,
+      key: "plinth:mdf:paint",
+      amount: 700,
     });
     expect(body).not.toHaveProperty("pins");
     expect(body).not.toHaveProperty("calcVersion");

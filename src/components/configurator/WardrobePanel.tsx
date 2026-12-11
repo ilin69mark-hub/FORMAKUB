@@ -96,8 +96,7 @@ export function WardrobePanel({
   onSelect: (id: string) => void;
   view: "sections" | "interior";
 }) {
-  const selected =
-    config.sections.find((section) => section.id === selectedId) ?? config.sections[0];
+  const selected = config.sections.find((section) => section.id === selectedId);
   const geometry = wardrobeGeometry(config);
   const totalWidth = Math.round(wardrobeWidth(config));
   const sectionIndex = selected
@@ -213,6 +212,13 @@ export function WardrobePanel({
           </p>
         </PanelSection>
 
+        {!selected && (
+          <PanelSection title="Секция не выбрана">
+            <p className="text-[0.68rem] leading-relaxed text-ink/45">
+              Нажмите на секцию на схеме, чтобы выбрать её.
+            </p>
+          </PanelSection>
+        )}
         {selected && (
           <PanelSection title={`Секция ${sectionIndex + 1}`} hint="Ширина рассчитывается автоматически.">
             <p className="text-[0.68rem] font-medium text-ink/60">
@@ -253,6 +259,13 @@ export function WardrobePanel({
         </div>
       </PanelSection>
 
+      {!selected && (
+        <PanelSection title="Секция не выбрана">
+          <p className="text-[0.68rem] leading-relaxed text-ink/45">
+            Нажмите на секцию на схеме, чтобы выбрать её.
+          </p>
+        </PanelSection>
+      )}
       {selected && (
         <>
           <PanelSection title="Ящики" hint="Ящики занимают нижнюю зону. Полки автоматически поднимаются выше.">

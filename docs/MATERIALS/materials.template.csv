@@ -1,0 +1,4 @@
+category,id,name,collection,code,hex,ral_ncs,finish,thickness_mm,price,price_unit,texture_file,license,source,notes
+facade,oak-natural-2026,Дуб натуральный,Standart 2026,AA-101,#C8A878,RAL 1019,matte,19,8400,m2,textures/oak-natural-2026.jpg,own,каталог производителя,
+countertop,quartz-white-2026,Кварц белый,Stone 2026,QW-20,#E8E6E0,,satin,20,22400,m,textures/quartz-white-2026.jpg,manufacturer-permission,каталог,
+floor,oak-light-2026,Дуб светлый,Floor 2026,FL-01,#D8C3A5,,matte,8,0,m2,floors/oak-light-2026.jpg,own,фото образца,

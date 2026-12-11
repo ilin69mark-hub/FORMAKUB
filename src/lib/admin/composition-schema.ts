@@ -18,11 +18,18 @@ export const KITCHEN_MODULE_TYPES = [
   "base",
   "sink",
   "hob",
+  "hobOven",
   "drawers",
   "wall",
   "tall",
   "oven",
   "bottle",
+  "corner",
+  "wallCorner",
+  "dishwasher",
+  "washingMachine",
+  "underFridge",
+  "waste",
 ] as const;
 
 export type CompositionModuleType = (typeof KITCHEN_MODULE_TYPES)[number];

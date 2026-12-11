@@ -25,8 +25,8 @@ export const PRICE_SCOPE_LABELS: Record<PriceItem["scope"], string> = {
 };
 
 export const PRICE_STATUS_LABELS: Record<PriceItem["status"], string> = {
-  active: "active",
-  archived: "archived",
+  active: "активна",
+  archived: "в архиве",
 };
 
 export const PRICE_USAGE_LABELS: Record<PriceItem["usage"], string> = {

@@ -228,18 +228,15 @@ describe("TG-H3: существенные ветки validation.ts", () => {
     });
   });
 
-  it("накладная ручка несовместима с фасадами без ручек", () => {
+  it("стиль фасада не влияет на проверки: накладная ручка допустима", () => {
+    // Геометрия фасада отменена: facadeStyle остаётся в данных, но не
+    // создаёт ограничений и не влияет на расчёт.
     const issues = validateKitchen({
       ...defaultKitchen(),
       facadeStyle: "handleless",
       handle: "bar",
     });
-    singleIssue(issues, {
-      path: "handle",
-      message:
-        /Для фасадов без ручек подходит врезной профиль или push-to-open, а не накладная ручка\./,
-      severity: "error",
-    });
+    expect(issues.filter((issue) => issue.path === "handle")).toEqual([]);
   });
 
   it("верхний ряд шире нижнего предупреждением, не ошибкой", () => {
@@ -298,17 +295,23 @@ describe("TG-H4 / A16-4: контракт поиска тарифов в legacy-
     ).toThrow(/неизвестный facadeMaterial "ghost"/);
   });
 
-  it("неизвестный стиль фасада → контролируемая ошибка, а не множитель 1", () => {
+  it("стиль фасада не участвует в цене: любое значение даёт тот же результат", () => {
     const config = defaultKitchen();
     const flat = calculateKitchenPrice({ ...config, facadeStyle: "flat" });
+    const shaker = calculateKitchenPrice({ ...config, facadeStyle: "shaker" });
+    const handleless = calculateKitchenPrice({
+      ...config,
+      facadeStyle: "handleless",
+    });
+    const unknown = calculateKitchenPrice({
+      ...config,
+      facadeStyle: "ghost" as unknown as KitchenConfig["facadeStyle"],
+    });
     expect(legacyLine(flat, "Фасады")).toBeGreaterThan(0);
-
-    expect(() =>
-      calculateKitchenPrice({
-        ...config,
-        facadeStyle: "ghost" as unknown as KitchenConfig["facadeStyle"],
-      }),
-    ).toThrow(/неизвестный facadeStyle "ghost"/);
+    for (const price of [shaker, handleless, unknown]) {
+      expect(legacyLine(price, "Фасады")).toBe(legacyLine(flat, "Фасады"));
+      expect(price.total).toBe(flat.total);
+    }
   });
 
   it("неизвестная ручка → контролируемая ошибка, а не ставка 0", () => {

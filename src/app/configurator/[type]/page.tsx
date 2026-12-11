@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ConfiguratorStudio } from "@/components/configurator/ConfiguratorStudio";
+import { listArchivedMaterialKeys } from "@/lib/admin/material-archive";
 import type { FurnitureType } from "@/lib/configurator/types";
 
 type PageProps = {
@@ -15,6 +16,8 @@ function isFurnitureType(value: string): value is FurnitureType {
 function firstValue(value: string | string[] | undefined): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
+
+export const dynamic = "force-dynamic";
 
 export function generateStaticParams() {
   return [{ type: "kitchen" }, { type: "wardrobe" }];
@@ -51,12 +54,14 @@ export default async function ConfiguratorPage({
   const query = await searchParams;
   const project = firstValue(query.project);
   const promo = firstValue(query.promo);
+  const archivedMaterialKeys = [...(await listArchivedMaterialKeys())];
 
   return (
     <ConfiguratorStudio
       type={type}
       initialProjectId={project && /^[a-z0-9]{8}$/.test(project) ? project : undefined}
       promo={promo?.slice(0, 32)}
+      archivedMaterialKeys={archivedMaterialKeys}
     />
   );
 }

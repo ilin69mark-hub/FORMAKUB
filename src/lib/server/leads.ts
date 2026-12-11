@@ -13,6 +13,7 @@ import type {
 } from "@/lib/configurator/types";
 import { resolveCalculationInputs } from "./data-resolver";
 import { calculatePriceFromInputs, getProject } from "./projects";
+import { classifyEvent, latestConfigRevision } from "./project-revisions";
 import { readCollection, updateCollection } from "./store";
 
 function dateStamp(date = new Date()): string {
@@ -32,6 +33,11 @@ export async function createLead(input: {
   source?: string;
   interest?: FurnitureInterest;
   projectId?: string;
+  /**
+   * Project Lifecycle (ADR §10.5): ревизия конфигурации. Если не передана —
+   * сервер использует актуальную физическую ревизию или `null` (legacy).
+   */
+  revisionId?: string | null;
 }): Promise<
   | { ok: true; lead: StoredLead }
   | { ok: false; issues: ReturnType<typeof validateConfig> }
@@ -40,6 +46,7 @@ export async function createLead(input: {
    * CA-GL-25: связь с сохранённым проектом проверяется на сервере.
    * Неизвестный/повреждённый проект — контролируемый отказ, а не «тихая» привязка.
    */
+  let revisionId: string | null = null;
   if (input.projectId !== undefined) {
     const project = await getProject(input.projectId);
     if (project.status !== "ok") {
@@ -54,6 +61,45 @@ export async function createLead(input: {
         ],
       };
     }
+
+    if (input.revisionId !== undefined && input.revisionId !== null) {
+      /*
+       * ADR §10.5: переданная ревизия должна принадлежать этому проекту и
+       * быть конфигурационной. Молча подставлять текущую запрещено.
+       */
+      const revision = (project.project.priceHistory ?? []).find(
+        (event) => event.id === input.revisionId,
+      );
+      if (!revision || classifyEvent(revision) !== "config_revision") {
+        return {
+          ok: false,
+          issues: [
+            {
+              path: "revisionId",
+              message:
+                "Ревизия конфигурации не найдена в этом проекте — заявка не создана.",
+              severity: "error",
+            },
+          ],
+        };
+      }
+      revisionId = revision.id;
+    } else {
+      // Документированный fallback для старых клиентов: текущая физическая
+      // ревизия; legacy-проект без ревизий — null.
+      revisionId = latestConfigRevision(project.project.priceHistory)?.id ?? null;
+    }
+  } else if (input.revisionId !== undefined && input.revisionId !== null) {
+    return {
+      ok: false,
+      issues: [
+        {
+          path: "revisionId",
+          message: "Ревизия без сохранённого проекта недопустима.",
+          severity: "error",
+        },
+      ],
+    };
   }
 
   let price: PriceBreakdown | null = null;
@@ -92,6 +138,7 @@ export async function createLead(input: {
     source: input.source,
     interest: input.interest,
     ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
+    ...(input.projectId === undefined ? {} : { revisionId }),
     createdAt,
     status: "new" as const,
     price,

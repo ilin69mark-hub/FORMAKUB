@@ -2,6 +2,7 @@ import { appendAuditEvent, listAuditEvents, type AdminAuditEvent } from "@/lib/s
 import { readCollection, updateCollection } from "@/lib/server/store";
 
 import type { ActorContext } from "./parameters";
+import { createDraftPricingVersion, publishPricingVersion } from "./publish";
 import {
   priceItemSchema,
   pricingVersionSchema,
@@ -16,12 +17,15 @@ import {
  * метаданные, `usage`/`status`); суммы здесь не живут (X-3: `amount` в записи
  * отсутствует — strict-схема отклоняет). Правила §6.4:
  *  - `status`: `active → archived` — архивирование вместо удаления (OI-046);
+ *    архивирование используемой и/или опубликованной ставки разрешено
+ *    решением владельца (2026-12-07): `usage` атомарно переводится в
+ *    `unused`, а позиция исключается из текущего draft; published-снимки
+ *    остаются неизменными для истории и старых проектов;
  *    возврат `archived → active` допустим только для ставок, отсутствующих в
  *    `published`-версиях (иначе — явное решение оператора, механизм вне scope);
  *  - `usage`: `used → unused` — ставка перестала читаться движком (OI-054);
  *    `unused → used` — только через релиз/публикацию (CA-T-211, вне scope);
- *  - комбинация `archived+used` недопустима → архивирование используемой
- *    ставки запрещено (супервизор схемы + явная проверка в сервисе);
+ *  - комбинация `archived+used` недопустима — архив всегда пишет `unused`;
  *  - `editable=false` для permanently-unused (4 мёртвых поля §4 аудита).
  *
  * Ограничения (решения владельца, не обходятся):
@@ -210,23 +214,55 @@ export async function listPriceItemReferences(
 }
 
 /**
- * CA-516-02: опубликованные версии прайса, в snapshot которых входит ставка.
- * Draft не считается исторической зависимостью (архивация вне draft-потока).
+ * Исключить ставку из текущего draft: снимок допускает только active ∧ used
+ * (§8.3/S-01), а архивная позиция больше не должна участвовать в новых
+ * расчётах. Published/superseded не читаются и не изменяются.
  */
-async function publishedVersionsReferencing(id: string): Promise<string[]> {
-  const versions = await readCollection<Record<string, unknown>>(VERSIONS);
-  return versions
-    .filter((version) => {
-      if (version.status !== "published") return false;
-      if (!Array.isArray(version.snapshot)) return false;
-      return version.snapshot.some(
-        (entry) =>
-          typeof entry === "object" &&
-          entry !== null &&
-          (entry as { priceItemId?: unknown }).priceItemId === id,
-      );
-    })
-    .map((version) => String(version.id));
+async function removeFromDraftSnapshot(
+  id: string,
+  actor: ActorContext,
+): Promise<string | null> {
+  const versions = await readCollection<PricingVersion>(VERSIONS);
+  const draft = versions.find((version) => version.status === "draft");
+  if (!draft || !draft.snapshot.some((entry) => entry.priceItemId === id)) {
+    return null;
+  }
+
+  let removedFrom: string | null = null;
+  await updateCollection<PricingVersion, void>(VERSIONS, (items) => {
+    const current = items.find((version) => version.status === "draft");
+    if (
+      !current ||
+      !current.snapshot.some((entry) => entry.priceItemId === id)
+    ) {
+      return { items, result: undefined };
+    }
+    const snapshot = current.snapshot.filter(
+      (entry) => entry.priceItemId !== id,
+    );
+    const next = { ...current, snapshot };
+    removedFrom = current.id;
+    return {
+      items: items.map((version) =>
+        version.id === current.id ? next : version,
+      ),
+      result: undefined,
+    };
+  });
+
+  if (removedFrom) {
+    await appendAuditEvent({
+      action: "price.update",
+      entityType: "pricingVersion",
+      entityId: removedFrom,
+      actorId: actor.actorId,
+      actorRole: actor.actorRole,
+      result: "ok",
+      oldValue: { priceItemId: id, present: true },
+      newValue: { priceItemId: id, present: false },
+    });
+  }
+  return removedFrom;
 }
 
 /**
@@ -459,14 +495,17 @@ export async function setPriceItemUsage(
 }
 
 /**
- * Архивирование вместо удаления (§6.4, OI-046):
+ * Архивирование вместо удаления (§6.4, OI-046; решение владельца 2026-12-07):
  *  1. только `active → archived`;
- *  2. **запрет `archived+used`** — используемая ставка не архивируется;
- *  3. отказ при ссылках `ModulePreset.priceRef` / `CatalogItem.priceRefs`
- *     (целостность FK, §6.2/§6.3 → 409 при появлении API).
- * Операция выполняется **вне draft-потока** (§8.2): версии прайса не
- * читаются и не изменяются — архивирование не требует инфраструктуры
- * draft (CA-T-208+).
+ *  2. используемая ставка архивируется с атомарным `usage=unused` —
+ *     комбинация `archived+used` не создаётся;
+ *  3. published-снимки не изменяются: старые проекты продолжают считаться
+ *     по историческим суммам;
+ *  4. ставка исключается из текущего draft, чтобы новый расчёт/публикация
+ *     её не использовали;
+ *  5. отказ при ссылках `ModulePreset.priceRef` / `CatalogItem.priceRefs`
+ *     (целостность FK, §6.2/§6.3 → 409): сначала нужно обновить ссылки,
+ *     иначе новые конфигурации сломаются.
  */
 export async function archivePriceItem(
   id: string,
@@ -474,6 +513,8 @@ export async function archivePriceItem(
   expectedUpdatedAt: string,
 ): Promise<PriceItem> {
   requireToken(id, expectedUpdatedAt);
+
+  let previousUsage: PriceItem["usage"] | undefined;
   const archived = await updateCollection<PriceItem, PriceItem>(
     COLLECTION,
     async (items) => {
@@ -485,37 +526,32 @@ export async function archivePriceItem(
       if (current.updatedAt !== expectedUpdatedAt) {
         throw conflict(id, expectedUpdatedAt, current.updatedAt);
       }
-      if (current.usage === "used") {
-        throw new Error(
-          `Архивирование "${id}" отклонено: ставка используется движком (usage=used) — комбинация archived+used недопустима (§6.4). Сначала пометьте usage=unused (OI-054).`,
-        );
-      }
 
       const refs = await listPriceItemReferences(id);
       const referenced = [...refs.presets, ...refs.catalogs];
       if (referenced.length > 0) {
         throw new Error(
-          `Архивирование "${id}" отклонено: на ставку ссылаются ${referenced.join(", ")} (priceRef/priceRefs, §6.2/§6.3).`,
+          `Архивирование "${id}" отклонено: на ставку ссылаются ${referenced.join(", ")} (priceRef/priceRefs, §6.2/§6.3). Сначала обновите ссылки.`,
         );
       }
 
-      // CA-516-02: опубликованный snapshot — историческая зависимость.
-      // Ставка остаётся доступной для чтения/пересчёта старых проектов.
-      const published = await publishedVersionsReferencing(id);
-      if (published.length > 0) {
-        throw new Error(
-          `Архивирование "${id}" отклонено: ставка входит в опубликованные версии прайса (${published.join(", ")}) — исторические snapshots сохраняются (CA-516-02).`,
-        );
-      }
-
-      const validated = stamped(current, { status: "archived" }, actor);
+      previousUsage = current.usage;
+      const validated = stamped(
+        current,
+        { status: "archived", usage: "unused" },
+        actor,
+      );
       return { items: items.map((item) => (matches(item, id) ? validated : item)), result: validated };
     },
   );
 
+  await removeFromDraftSnapshot(id, actor);
   await appendEvent(
     id,
-    { oldValue: { status: "active" }, newValue: { status: "archived" } },
+    {
+      oldValue: { status: "active", usage: previousUsage },
+      newValue: { status: "archived", usage: "unused" },
+    },
     actor,
   );
   return archived;
@@ -574,6 +610,375 @@ export async function restorePriceItem(
     actor,
   );
   return restored;
+}
+
+// ─── Возврат из архива в расчёт ───
+
+/** Сумма ставки в снимке версии; отсутствие — `undefined` (не 0). */
+function amountInSnapshot(
+  version: PricingVersion,
+  id: string,
+): number | undefined {
+  return version.snapshot.find((entry) => entry.priceItemId === id)?.amount;
+}
+
+/** Версии-исторические (superseded) от последней к первой по publishedSeq. */
+function supersededHistory(versions: PricingVersion[]): PricingVersion[] {
+  return versions
+    .filter((version) => version.status === "superseded")
+    .sort(
+      (a, b) =>
+        (b.publishedSeq ?? 0) - (a.publishedSeq ?? 0) ||
+        Date.parse(b.publishedAt ?? b.createdAt) -
+          Date.parse(a.publishedAt ?? a.createdAt),
+    );
+}
+
+/**
+ * Последняя сумма ставки по снимкам: draft → published → superseded
+ * (решение владельца 2026-12-07). Возвращает первую найденную сумму.
+ */
+function resolveHistoricalAmount(
+  id: string,
+  draft: PricingVersion | undefined,
+  published: PricingVersion | undefined,
+  versions: PricingVersion[],
+): number | undefined {
+  if (draft) {
+    const amount = amountInSnapshot(draft, id);
+    if (amount !== undefined) return amount;
+  }
+  if (published) {
+    const amount = amountInSnapshot(published, id);
+    if (amount !== undefined) return amount;
+  }
+  for (const version of supersededHistory(versions)) {
+    const amount = amountInSnapshot(version, id);
+    if (amount !== undefined) return amount;
+  }
+  return undefined;
+}
+
+/** Результат возврата позиции в расчёт. */
+export interface ReturnToCalculationResult {
+  item: PriceItem;
+  /** Draft, в который добавлена ставка (существующий или созданный). */
+  draftId: string;
+  /** Сумма, записанная в снимок draft. */
+  amount: number;
+  /** `true` — draft создан автоматически из последней published/superseded. */
+  createdDraft: boolean;
+  /** id опубликованной версии, если возврат выполнен с публикацией. */
+  publishedVersionId?: string;
+  /** Монотонный номер публикации, если возврат выполнен с публикацией. */
+  publishedSeq?: number;
+}
+
+export interface ReturnToCalculationOptions {
+  /**
+   * Сразу опубликовать draft после возврата (решение владельца 2026-12-07).
+   * Требует права `price.publish` на уровне API.
+   */
+  publish?: boolean;
+}
+
+/**
+ * Возврат `archived → active + used` с добавлением суммы в draft
+ * (решение владельца 2026-12-07).
+ *
+ * Сценарий:
+ *  1. Разрешён только для `status=archived` и `editable=true`; мёртвые поля
+ *     (`editable=false`) в расчёт не возвращаются.
+ *  2. Сумма по умолчанию берётся из последнего снимка: draft → published →
+ *     superseded; явный `amount` — запасной вариант/переопределение, когда
+ *     истории нет (UI показывает ввод только при отсутствии суммы).
+ *  3. Draft создаётся автоматически из последней published (при отсутствии —
+ *     из последней superseded), если его нет; существующий draft не
+ *     перезаписывается.
+ *  4. Ставка переводится в `active + used` и добавляется/обновляется в
+ *     снимке draft. По умолчанию публикация не выполняется — только вручную;
+ *     с `publish: true` draft сразу публикуется (с пересчётом проектов).
+ *  5. При сбое записи draft ставка компенсируется обратно в
+ *     `archived + unused`; «полувозврата» (active без draft) не остаётся.
+ *     При сбое публикации возврат не откатывается: ставка остаётся
+ *     `active + used` в валидном draft, публикацию можно повторить вручную.
+ *
+ * Ограничение межфайловой транзакции (§13.1): запись PriceItem и draft —
+ * разные файлы. Компенсация выполняется под замком, но при сбое самой
+ * компенсации состояние требует ручной проверки; ошибка пробрасывается.
+ */
+export async function returnPriceItemToCalculation(
+  id: string,
+  actor: ActorContext,
+  expectedUpdatedAt: string,
+  amountOverride?: number,
+  options: ReturnToCalculationOptions = {},
+): Promise<ReturnToCalculationResult> {
+  requireToken(id, expectedUpdatedAt);
+  if (
+    amountOverride !== undefined &&
+    (!Number.isFinite(amountOverride) || amountOverride < 0)
+  ) {
+    throw new Error(
+      `Сумма возврата ставки "${id}" должна быть конечным числом ≥ 0.`,
+    );
+  }
+
+  const versions = await readCollection<PricingVersion>(VERSIONS);
+  const current = await getPriceItem(id);
+  if (!current) throw notFound(id);
+  if (current.status !== "archived") {
+    throw new Error(
+      `Ставка "${id}" не в архиве (текущий статус "${current.status}") — возврат в расчёт невозможен.`,
+    );
+  }
+  if (current.updatedAt !== expectedUpdatedAt) {
+    throw conflict(id, expectedUpdatedAt, current.updatedAt);
+  }
+  if (current.editable === false) {
+    throw new Error(
+      `Ставка "${id}" помечена editable=false (мёртвое поле §4) — возврат в расчёт запрещён.`,
+    );
+  }
+
+  const drafts = versions.filter((version) => version.status === "draft");
+  if (drafts.length > 1) {
+    throw new Error(
+      `Нарушение §8.2: обнаружено ${drafts.length} draft-версий — возврат "${id}" не выполняется.`,
+    );
+  }
+  const publishedOnes = versions.filter(
+    (version) => version.status === "published",
+  );
+  if (publishedOnes.length > 1) {
+    throw new Error(
+      `Нарушение §8.4.2: обнаружено ${publishedOnes.length} опубликованных версий — возврат "${id}" не выполняется.`,
+    );
+  }
+
+  const draft = drafts[0];
+  const published = publishedOnes[0];
+  const historical = resolveHistoricalAmount(
+    id,
+    draft,
+    published,
+    versions,
+  );
+  const amount = amountOverride ?? historical;
+  if (amount === undefined) {
+    throw new Error(
+      `Для ставки "${id}" не найдена сумма в draft/published/superseded — укажите amount явно.`,
+    );
+  }
+
+  // Источник для автосоздания draft: последняя published, иначе последняя
+  // superseded. Без источника возврат не начинаем (иначе active+used без
+  // draft нарушит §8.3/S-01).
+  const sourceVersionId =
+    published?.id ?? supersededHistory(versions)[0]?.id ?? undefined;
+  if (!draft && !sourceVersionId) {
+    throw new Error(
+      `Нет published/superseded-версии, из которой можно создать draft для возврата "${id}".`,
+    );
+  }
+
+  // 1) archived+unused → active+used. Повторная проверка под замком.
+  const updatedItem = await updateCollection<PriceItem, PriceItem>(
+    COLLECTION,
+    (items) => {
+      const item = items.find((entry) => matches(entry, id));
+      if (!item) throw notFound(id);
+      if (item.status !== "archived") {
+        throw new Error(
+          `Ставка "${id}" не в архиве (текущий статус "${item.status}") — возврат в расчёт невозможен.`,
+        );
+      }
+      if (item.updatedAt !== expectedUpdatedAt) {
+        throw conflict(id, expectedUpdatedAt, item.updatedAt);
+      }
+      if (item.editable === false) {
+        throw new Error(
+          `Ставка "${id}" помечена editable=false (мёртвое поле §4) — возврат в расчёт запрещён.`,
+        );
+      }
+      const validated = stamped(
+        item,
+        { status: "active", usage: "used" },
+        actor,
+      );
+      return {
+        items: items.map((entry) => (matches(entry, id) ? validated : entry)),
+        result: validated,
+      };
+    },
+  );
+
+  await appendEvent(
+    id,
+    {
+      oldValue: { status: "archived", usage: "unused" },
+      newValue: { status: "active", usage: "used" },
+    },
+    actor,
+  );
+
+  // 2) Draft: существующий не перезаписывается; при отсутствии — копия
+  //    последней published/superseded (после перевода ставки в active+used,
+  //    поэтому штатный фильтр Snapshot уже включает её, если сумма была).
+  let draftId = draft?.id;
+  let createdDraft = false;
+  let previousDraftAmount: number | null | undefined;
+  let draftChanged = false;
+  try {
+    if (!draftId) {
+      const created = await createDraftPricingVersion(sourceVersionId!, actor);
+      draftId = created.version.id;
+      createdDraft = true;
+    }
+
+    // 3) Гарантировать наличие суммы в снимке draft (для случая, когда
+    //    ставки не было в источнике копии).
+    await updateCollection<PricingVersion, void>(VERSIONS, (items) => {
+      const target = items.find((version) => version.id === draftId);
+      if (!target) {
+        throw new Error(`Draft "${draftId}" не найден — возврат отменён.`);
+      }
+      if (target.status !== "draft") {
+        throw new Error(
+          `Версия "${draftId}" имеет статус "${target.status}" — сумма не записывается.`,
+        );
+      }
+      const index = target.snapshot.findIndex(
+        (entry) => entry.priceItemId === id,
+      );
+      if (index >= 0) {
+        const existing = target.snapshot[index]!.amount;
+        if (existing === amount) {
+          previousDraftAmount = existing;
+          return { items, result: undefined };
+        }
+        previousDraftAmount = existing;
+        draftChanged = true;
+        const snapshot = target.snapshot.map((entry, entryIndex) =>
+          entryIndex === index ? { ...entry, amount } : entry,
+        );
+        const next = pricingVersionSchema.parse({ ...target, snapshot });
+        return {
+          items: items.map((version) =>
+            version.id === target.id ? next : version,
+          ),
+          result: undefined,
+        };
+      }
+      previousDraftAmount = null;
+      draftChanged = true;
+      const next = pricingVersionSchema.parse({
+        ...target,
+        snapshot: [...target.snapshot, { priceItemId: id, amount }],
+      });
+      return {
+        items: items.map((version) =>
+          version.id === target.id ? next : version,
+        ),
+        result: undefined,
+      };
+    });
+  } catch (error) {
+    // Компенсация: вернуть archived+unused, чтобы не оставить active без
+    // draft. Ошибка компенсации не маскирует исходную.
+    let compensated = false;
+    try {
+      await updateCollection<PriceItem, void>(COLLECTION, (items) => {
+        const item = items.find((entry) => matches(entry, id));
+        if (!item || item.status !== "active") {
+          return { items, result: undefined };
+        }
+        const validated = stamped(
+          item,
+          { status: "archived", usage: "unused" },
+          actor,
+        );
+        compensated = true;
+        return {
+          items: items.map((entry) =>
+            matches(entry, id) ? validated : entry,
+          ),
+          result: undefined,
+        };
+      });
+    } catch {
+      compensated = false;
+    }
+    if (compensated) {
+      try {
+        await appendEvent(
+          id,
+          {
+            oldValue: { status: "active", usage: "used" },
+            newValue: {
+              status: "archived",
+              usage: "unused",
+              compensation: true,
+            },
+          },
+          actor,
+        );
+      } catch {
+        // Журнал компенсации — после данных; сбой не маскирует исходную.
+      }
+    }
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      compensated
+        ? `${reason} Запись draft не удалась — ставка возвращена в архив (компенсация).`
+        : `${reason} Запись draft не удалась, компенсация архива тоже не удалась — проверьте ставку "${id}" вручную.`,
+    );
+  }
+
+  if (draftChanged) {
+    await appendAuditEvent({
+      action: "price.update",
+      entityType: "pricingVersion",
+      entityId: draftId!,
+      actorId: actor.actorId,
+      actorRole: actor.actorRole,
+      result: "ok",
+      oldValue:
+        previousDraftAmount === null
+          ? { priceItemId: id, present: false }
+          : { priceItemId: id, amount: previousDraftAmount },
+      newValue: { priceItemId: id, amount, present: true },
+    });
+  }
+
+  // 4) Опциональная публикация: возврат уже зафиксирован в draft. При сбое
+  //    публикации состояние валидно (active+used в draft) — не откатываем,
+  //    чтобы не терять возврат из-за посторонних ошибок валидации черновика.
+  let publishedVersionId: string | undefined;
+  let publishedSeq: number | undefined;
+  if (options.publish) {
+    try {
+      const published = await publishPricingVersion(draftId!, actor, {
+        enqueueRecalculation: true,
+      });
+      publishedVersionId = published.version.id;
+      publishedSeq = published.publishedSeq;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `Ставка "${id}" возвращена в черновик "${draftId}", но публикация не выполнена: ${reason} Опубликуйте черновик вручную.`,
+      );
+    }
+  }
+
+  return {
+    item: updatedItem,
+    draftId: draftId!,
+    amount,
+    createdDraft,
+    publishedVersionId,
+    publishedSeq,
+  };
 }
 
 /**
@@ -649,4 +1054,34 @@ export async function deletePriceItem(id: string): Promise<never> {
   throw new Error(
     `Удаление ставки "${id}" запрещено всегда (§6.4, OI-046) — используйте архивирование.`,
   );
+}
+
+/**
+ * Массовое изменение сумм в draft на процент. Каждая ставка проходит тот же
+ * CAS-механизм и аудит, что и одиночная правка. Возвращает число изменённых.
+ */
+export async function bulkUpdateDraftAmounts(
+  ids: readonly string[],
+  percent: number,
+  actor: ActorContext,
+): Promise<number> {
+  if (!Number.isFinite(percent) || percent <= -100 || percent > 200) {
+    throw new Error("Процент должен быть больше -100 и не больше 200.");
+  }
+  if (ids.length === 0) return 0;
+  if (ids.length > 500) throw new Error("За один раз можно изменить не более 500 ставок.");
+  const versions = await readCollection<PricingVersion>("pricing-versions.json");
+  const draft = versions.find((version) => version.status === "draft");
+  if (!draft) throw new Error("Draft-версия не найдена: сначала создайте черновик.");
+  const amounts = new Map(draft.snapshot.map((entry) => [entry.priceItemId, entry.amount]));
+
+  let updated = 0;
+  for (const id of ids) {
+    const current = amounts.get(id);
+    if (current === undefined) continue;
+    const next = Math.round(current * (1 + percent / 100) * 100) / 100;
+    await updateDraftPriceAmount(id, { amount: next, expectedAmount: current }, actor);
+    updated += 1;
+  }
+  return updated;
 }

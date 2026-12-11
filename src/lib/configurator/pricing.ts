@@ -2,7 +2,6 @@ import {
   BODY_MATERIALS,
   COUNTERTOPS,
   FACADE_MATERIALS,
-  FACADE_STYLES,
   HANDLES,
   KITCHEN_MODULES,
   LEGACY_FACADE_MATERIALS,
@@ -15,11 +14,25 @@ import { computeLighting } from "./lighting";
 import { FIXED_BODY_MATERIAL_ID } from "./materials";
 import { computeSupports } from "./supports";
 import { sinkFacadeTotals, sinkLayout, sinkRowContext } from "./sink";
+import { hobOvenFillOf, hobOvenHasOven, isFacadeOnlyAppliance } from "./appliances";
+import {
+  moduleHandle,
+  modulePushToOpen,
+  ovenDrawerHandle,
+  ovenDrawerPushToOpen,
+} from "./hardware";
+import {
+  pannalLayout,
+  pannalLowerFill,
+  pannalLowerShelves,
+  pannalLowerType,
+} from "./pannal";
 import { wardrobeBodyAreaSqm, wardrobeGeometry } from "./wardrobe-geometry";
 import { wardrobeFacadeGeometry } from "./wardrobe-facade-geometry";
 import { wardrobeHingePlan } from "./wardrobe-hinges";
 import { wardrobeDrawerCount, wardrobeRodCount } from "./wardrobe-components";
 import { wardrobeEdgePlan } from "./wardrobe-edge";
+import { mezzanineGeometry } from "./mezzanine";
 import type { SinkRowContext } from "./sink";
 import {
   FACADE_DRAWER_GAP_CM,
@@ -139,14 +152,6 @@ function facadeRate(config: KitchenConfig | WardrobeConfig): number {
   throw unknownCatalogId("facadeMaterial", config.facadeMaterial);
 }
 
-function styleMultiplier(config: KitchenConfig | WardrobeConfig): number {
-  const style = FACADE_STYLES.find((item) => item.id === config.facadeStyle);
-  if (!style) {
-    throw unknownCatalogId("facadeStyle", config.facadeStyle);
-  }
-  return style.multiplier;
-}
-
 function handleRate(handle: KitchenConfig["handle"]): number {
   const found = HANDLES.find((item) => item.id === handle);
   if (!found) {
@@ -164,6 +169,8 @@ export function kitchenDoorCount(
   row?: SinkRowContext,
 ): number {
   if (module.type === "drawers") return 0;
+  // «Варочная + духовка»: под духовкой ящик или глухой фасад, створок нет.
+  if (module.type === "hobOven") return 0;
   // У модуля мойки — только распашные створки (фронты ящиков и панель
   // бутылочки считаются отдельно, см. sinkFacadeTotals).
   if (module.type === "sink") return sinkFacadeTotals(module, row).doors;
@@ -177,7 +184,7 @@ export function kitchenCountertopWidth(config: KitchenConfig): number {
   // (`sinkStorage[].bottle`) ширину не добавляет — модуль уже посчитан.
   return config.modules
     .filter((module) =>
-      ["base", "sink", "hob", "drawers", "bottle"].includes(module.type),
+      ["base", "sink", "hob", "drawers", "bottle", "hobOven", "corner", "dishwasher", "washingMachine", "underFridge", "waste"].includes(module.type),
     )
     .reduce((sum, module) => sum + module.width, 0);
 }
@@ -319,7 +326,6 @@ export function calculateKitchenPrice(
 ): PriceBreakdown {
   const body = bodyRate();
   const facade = facadeRate(config);
-  const style = styleMultiplier(config);
   const handle = handleRate(config.handle);
   const lines: PriceLine[] = [];
 
@@ -342,18 +348,49 @@ export function calculateKitchenPrice(
 
   for (const unit of config.modules) {
     const preset = KITCHEN_MODULES[unit.type];
-    const moduleArea = area(unit.width, unit.height);
+    const facadeOnly = isFacadeOnlyAppliance(unit.type);
+    const hobOvenHasOvenUnit = hobOvenHasOven(unit);
+    const hoodUnit = unit.type === "wall" && unit.builtInHood === true;
+    const effectiveHeight = hoodUnit ? Math.max(0, unit.height - 5) : unit.height;
+    const unitPushToOpen = modulePushToOpen(config, unit);
+    const unitHandle = moduleHandle(config, unit);
+    const unitHandleRate = unitHandle === "none" ? 0 : handle;
+    const drawerPush = ovenDrawerPushToOpen(config, unit);
+    const drawerHandle = ovenDrawerHandle(config, unit);
+    const drawerHandleRate = drawerHandle === "none" ? 0 : handle;
+    const pushRate = PRICING.kitchen.pushToOpenPerDoor;
+    const moduleArea = area(unit.width, effectiveHeight);
     const depthFactor = unit.depth / PRICING.kitchen.bodyDepthReference;
-    bodyCost += preset.basePrice + moduleArea * body * Math.max(0.5, depthFactor);
+    if (!facadeOnly) {
+      bodyCost +=
+        preset.basePrice + moduleArea * body * Math.max(0.5, depthFactor);
+    }
+
+    const mezzanine = mezzanineGeometry(config, unit);
+    if (mezzanine) {
+      for (const leg of mezzanine.legs) {
+        const mezzArea = area(leg.widthCm, mezzanine.heightCm);
+        const legDepth = leg.depthCm / PRICING.kitchen.bodyDepthReference;
+        bodyCost += mezzArea * body * Math.max(0.5, legDepth);
+        shelfTotal += mezzanine.shelves;
+      }
+    }
 
     const sinkRow = unit.type === "sink" ? sinkRows.get(unit.id) : undefined;
     const sinkTotals =
       unit.type === "sink" ? sinkFacadeTotals(unit, sinkRow) : null;
     const doors = sinkTotals
       ? sinkTotals.doors
-      : kitchenDoorCount(unit, sinkRow);
+      : facadeOnly
+        ? 1
+        : kitchenDoorCount(unit, sinkRow);
+    const facadeUnit = hoodUnit
+      ? { ...unit, height: effectiveHeight }
+      : unit.type === "hobOven" && !hobOvenHasOvenUnit
+        ? { ...unit, type: "hob" as const }
+        : unit;
     const facadeArea = kitchenModuleFacadeArea(
-      unit,
+      facadeUnit,
       rowPositions.get(unit.id) ?? { start: true, end: true },
       config,
       sinkRow,
@@ -361,50 +398,122 @@ export function calculateKitchenPrice(
     // У мойки каждый фронт ящиков и панель бутылочки — отдельный фасад.
     if (sinkTotals) {
       doorsTotal += sinkTotals.panels;
-      frontsCost += facadeArea * facade * style;
+      frontsCost += facadeArea * facade;
       if (doors > 0) {
         fittingsCost += doors * PRICING.kitchen.hingePerDoor;
         if (config.hinge === "soft") {
           fittingsCost += doors * PRICING.kitchen.softClosePerDoor;
         }
-        if (config.pushToOpen) {
-          fittingsCost += doors * PRICING.kitchen.pushToOpenPerDoor;
+        if (unitPushToOpen) {
+          fittingsCost += doors * pushRate;
         }
-        if (config.handle !== "none") {
-          fittingsCost += doors * handle;
+        if (unitHandle !== "none") {
+          fittingsCost += doors * unitHandleRate;
         }
       }
+    } else if (facadeOnly) {
+      doorsTotal += 1;
+      frontsCost += facadeArea * facade;
+      if (unitHandle !== "none") fittingsCost += unitHandleRate;
     } else {
       doorsTotal += doors;
       if (doors > 0) {
-        frontsCost += facadeArea * facade * style;
+        frontsCost += facadeArea * facade;
         fittingsCost += doors * PRICING.kitchen.hingePerDoor;
         if (config.hinge === "soft") {
           fittingsCost += doors * PRICING.kitchen.softClosePerDoor;
         }
-        if (config.pushToOpen) {
-          fittingsCost += doors * PRICING.kitchen.pushToOpenPerDoor;
+        if (unitPushToOpen) {
+          fittingsCost += doors * pushRate;
         }
-        if (config.handle !== "none") {
-          fittingsCost += doors * handle;
+        if (unitHandle !== "none") {
+          fittingsCost += doors * unitHandleRate;
         }
       } else if (unit.type === "drawers") {
         drawerTotal += unit.drawers;
-        frontsCost += facadeArea * facade * style;
+        frontsCost += facadeArea * facade;
         fittingsCost += unit.drawers * PRICING.kitchen.drawerSlide;
         if (config.hinge === "soft") {
           fittingsCost += unit.drawers * PRICING.kitchen.drawerSoftClose;
         }
-        if (config.handle !== "none") {
-          fittingsCost += unit.drawers * handle;
+        if (unitPushToOpen) {
+          fittingsCost += unit.drawers * pushRate;
         }
+        if (unitHandle !== "none") {
+          fittingsCost += unit.drawers * unitHandleRate;
+        }
+      } else if (unit.type === "hobOven") {
+        frontsCost += facadeArea * facade;
+        if (!hobOvenHasOvenUnit) {
+          drawerTotal += unit.drawers;
+          fittingsCost += unit.drawers * PRICING.kitchen.drawerSlide;
+          if (config.hinge === "soft") {
+            fittingsCost += unit.drawers * PRICING.kitchen.drawerSoftClose;
+          }
+          if (unitPushToOpen) {
+            fittingsCost += unit.drawers * pushRate;
+          }
+          if (unitHandle !== "none") {
+            fittingsCost += unit.drawers * unitHandleRate;
+          }
+        } else if (hobOvenFillOf(unit) === "drawer") {
+          drawerTotal += 1;
+          fittingsCost += PRICING.kitchen.drawerSlide;
+          if (config.hinge === "soft") {
+            fittingsCost += PRICING.kitchen.drawerSoftClose;
+          }
+          if (drawerPush) {
+            fittingsCost += pushRate;
+          }
+          if (drawerHandle !== "none") {
+            fittingsCost += drawerHandleRate;
+          }
+        }
+      }
+    }
+
+    if (mezzanine) {
+      const position = rowPositions.get(unit.id) ?? { start: true, end: true };
+      for (const leg of mezzanine.legs) {
+        const rowStart =
+          unit.type === "wallCorner"
+            ? leg.key === "main"
+              ? position.start
+              : false
+            : position.start;
+        const rowEnd =
+          unit.type === "wallCorner"
+            ? leg.key === "main"
+              ? false
+              : position.end
+            : position.end;
+        const field = kitchenFacadeField({
+          widthCm: leg.facadeWidthCm,
+          heightCm: mezzanine.heightCm,
+          type: "wall",
+          rowStart,
+          rowEnd,
+          plinthHeightCm: 0,
+        });
+        const count = facadeDoorCount(leg.facadeWidthCm);
+        doorsTotal += count;
+        frontsCost += field.areaSqm * facade;
+        fittingsCost += count * PRICING.kitchen.hingePerDoor;
+        if (config.hinge === "soft") {
+          fittingsCost += count * PRICING.kitchen.softClosePerDoor;
+        }
+        if (unitPushToOpen) fittingsCost += count * pushRate;
+        if (unitHandle !== "none") fittingsCost += count * unitHandleRate;
       }
     }
 
     // Для мойки источником полок является sinkStorage (layout секций).
     // unit.shelves на sink — legacy-поле; при наличии sinkStorage оно не
     // должно учитываться повторно. Без sinkStorage поведение сохраняется.
-    if (unit.type !== "sink" || !Array.isArray(unit.sinkStorage)) {
+    // Бутылочница — карго-механизм без полок.
+    if (unit.type === "bottle") {
+      /* полки не устанавливаются */
+    } else if (unit.type !== "sink" || !Array.isArray(unit.sinkStorage)) {
       shelfTotal += unit.shelves;
     }
     if (unit.type === "sink") {
@@ -439,14 +548,58 @@ export function calculateKitchenPrice(
           if (config.hinge === "soft") {
             fittingsCost += section.drawers * PRICING.kitchen.drawerSoftClose;
           }
-          if (config.handle !== "none") {
-            fittingsCost += section.drawers * handle;
+          if (unitPushToOpen) {
+            fittingsCost += section.drawers * pushRate;
+          }
+          if (unitHandle !== "none") {
+            fittingsCost += section.drawers * unitHandleRate;
           }
         }
       }
     }
     if (unit.type === "hob") optionsCost += PRICING.kitchen.hobCutout;
     if (unit.type === "oven") optionsCost += PRICING.kitchen.ovenNiches;
+    if (unit.type === "tall") {
+      // Пенал с техникой: ниша + усиленный горизонт на каждый прибор.
+      const layout = pannalLayout(config, unit);
+      for (let index = 0; index < (layout?.appliances.length ?? 0); index += 1) {
+        optionsCost += PRICING.kitchen.ovenNiches;
+        optionsCost += PRICING.kitchen.ovenReinforcement;
+      }
+      if (
+        layout?.lowerDrawerCm !== null &&
+        layout?.lowerDrawerCm !== undefined &&
+        pannalLowerFill(unit) === "drawer"
+      ) {
+        drawerTotal += 1;
+        fittingsCost += PRICING.kitchen.drawerSlide;
+        if (config.hinge === "soft") {
+          fittingsCost += PRICING.kitchen.drawerSoftClose;
+        }
+        if (drawerPush) fittingsCost += pushRate;
+        if (drawerHandle !== "none") fittingsCost += drawerHandleRate;
+      }
+      if (layout?.mode === "appliances" && layout.lowerDrawerCm === null) {
+        if (pannalLowerType(unit) === "drawers") {
+          drawerTotal += unit.drawers;
+          fittingsCost += unit.drawers * PRICING.kitchen.drawerSlide;
+          if (config.hinge === "soft") {
+            fittingsCost += unit.drawers * PRICING.kitchen.drawerSoftClose;
+          }
+          if (unitPushToOpen) fittingsCost += unit.drawers * pushRate;
+          if (unitHandle !== "none") fittingsCost += unit.drawers * unitHandleRate;
+        } else {
+          shelfTotal += pannalLowerShelves(unit);
+        }
+      }
+    }
+    if (unit.type === "hobOven") {
+      optionsCost += PRICING.kitchen.hobCutout;
+      if (hobOvenHasOvenUnit) {
+        optionsCost += PRICING.kitchen.ovenNiches;
+        optionsCost += PRICING.kitchen.ovenReinforcement;
+      }
+    }
   }
 
   optionsCost += shelfTotal * PRICING.kitchen.shelf;
@@ -510,14 +663,14 @@ export function calculateKitchenPrice(
   lines.push({
     label: "Фурнитура",
     amount: Math.round(fittingsCost),
-    detail: `Петли, направляющие, ручки${config.pushToOpen ? ", push-to-open" : ""}`,
+    detail: `Петли, направляющие, ручки${config.modules.some((module) => modulePushToOpen(config, module)) ? ", push-to-open" : ""}`,
   });
   lines.push({
     label: "Столешница, цоколь и опции",
     amount: Math.round(optionsCost),
     detail: `${countertopWidth.toFixed(1)} м столешницы · ${shelfTotal} полок`,
   });
-  if (config.pushToOpen) {
+  if (config.modules.some((module) => modulePushToOpen(config, module))) {
     lines.push({ label: "Push-to-open", amount: 0, detail: "Учтено в фурнитуре" });
   }
   if (config.plinth) {
@@ -558,7 +711,7 @@ export function calculateKitchenPrice(
     lines.push({
       label: "Крепление пеналов к стене",
       amount: Math.round(supportPlan.costParts.anchors),
-      detail: `${supportPlan.anchors} шт. от ${findSupportSystem(supportPlan.systemId).tallAnchorSpacingCm} см шага`,
+      detail: `${supportPlan.anchors} шт. от ${supportPlan.tallAnchorSpacingCm} см шага`,
     });
   }
   if (config.underCabinetLighting) {
@@ -635,7 +788,6 @@ export function calculateWardrobePrice(
   void _inputs; // зарезервировано для CA-T-304/306; текущий источник — content.
   const body = bodyRate();
   const facade = facadeRate(config);
-  const style = styleMultiplier(config);
   const handle = handleRate(config.handle);
   const geometry = wardrobeGeometry(config);
   const width = geometry.widthMm / 10;
@@ -643,7 +795,7 @@ export function calculateWardrobePrice(
   const bodyCost = totalArea * body;
   const facadeGeometry = wardrobeFacadeGeometry(config, geometry);
   const facadeArea = facadeGeometry.totalAreaSqm;
-  const frontsCost = facadeArea * facade * style;
+  const frontsCost = facadeArea * facade;
 
   const doorsTotal = facadeGeometry.panels.length;
   const hingePlan = wardrobeHingePlan(config);

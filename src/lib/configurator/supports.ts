@@ -1,7 +1,5 @@
 import { KITCHEN_MODULES } from "@/content/catalog";
 import {
-  MODULE_LOAD_KG,
-  MODULE_LOAD_REFERENCE_WIDTH,
   SUPPORTS_PRELIMINARY_NOTE,
   findPlinthMount,
   findSupportSystem,
@@ -17,21 +15,20 @@ import type {
 import { sinkLayout, sinkRowContext } from "./sink";
 
 /**
- * Расчёт опор (мебельных ножек) нижнего ряда.
+ * Расчёт опор (мебельных ножек) нижнего ряда — по таблице владельца.
  *
- * Принцип: опоры ставятся под несущими вертикальными элементами корпуса —
- * боковинами и внутренними перегородками. Количество определяется
- * допустимым расстоянием между опорами и предполагаемой нагрузкой, поэтому
- * вместо правила «4 ножки на модуль» широкие корпуса получают дополнительные
- * промежуточные опоры, а узкие — ровно столько, сколько допускает
- * конструкция.
+ * Тип и ширина модуля → количество опор:
+ *  - тумбы 40–80 см — 4 (по углам);
+ *  - тумбы 90–100 см — 5 (4 угла + одна центральная по центру ширины и глубины);
+ *  - тумбы 120 см — 6 (4 угла + пара по центру, спереди и сзади);
+ *  - пеналы/техника 40–60 см — 4; 80–120 см — 6;
+ *  - пенал 60 см под встроенный холодильник — 6 (флаг `fridge`);
+ *  - пеналы и техника считаются по системе «усиленные» автоматически.
  *
- * Всё, что влияет на результат (система опор, пролёт, нагрузка на опору),
- * лежит в конфигурации проекта и в каталоге систем опор — паспортные
- * характеристики конкретной производственной системы подставляются без
- * изменения кода расчёта.
+ * Каждая позиция — пара «спереди/сзади», кроме центральной одиночной опоры
+ * (`single`), которая стоит одна по центру глубины.
  *
- * Результат является предварительным до привязки к конкретной фурнитуре.
+ * Результат предварительный до привязки к конкретной фурнитуре.
  */
 
 export type SupportPositionKind = "edge" | "partition" | "span" | "tall-center";
@@ -40,22 +37,31 @@ export interface SupportPosition {
   /** Центр опоры от левого торца модуля, см. */
   x: number;
   kind: SupportPositionKind;
+  /** Одиночная опора по центру глубины (не пара спереди/сзади). */
+  single?: boolean;
 }
 
 export interface ModuleSupports {
   moduleId: string;
   moduleType: KitchenModuleType;
+  /** Система опор модуля: пеналы и техника — усиленная. */
+  systemId: SupportSystemId;
   /** У модуля нет мебельных опор (собственная опора техники или навесной модуль). */
   excluded: boolean;
   /** Причина исключения, если опоры не считаются. */
   reason?: string;
   /** Фактические места установки: от левого торца модуля, см. */
   positions: SupportPosition[];
-  /** Передний ряд опор. */
+  /**
+   * Опоры второй ноги углового модуля: от начала стороны B, см.
+   * Для прямых модулей — пусто.
+   */
+  sidePositions: SupportPosition[];
+  /** Передний ряд опор (пары). */
   front: number;
-  /** Задний ряд опор. */
+  /** Задний ряд опор (пары). */
   back: number;
-  /** Всего опор в модуле. */
+  /** Всего опор в модуле (пары × 2 + одиночные). */
   legs: number;
   /** Клипсы цоколя на передние опоры (0, если цоколь не выбран). */
   clips: number;
@@ -72,12 +78,17 @@ export interface SupportPlan {
   legs: number;
   frontLegs: number;
   backLegs: number;
+  /** Опоры по системам (для цены: пеналы — усиленные). */
+  legsStandard: number;
+  legsHeavy: number;
   /** Клипсы цоколя. */
   clips: number;
   /** Винты скрытого крепления цоколя. */
   screws: number;
   /** Крепления к стене. */
   anchors: number;
+  /** Шаг креплений пеналов к стене (усиленная система). */
+  tallAnchorSpacingCm: number;
   /** Стоимость опор и крепежа, ₽. */
   cost: number;
   /** Разбивка стоимости по видам крепежа, ₽. */
@@ -87,12 +98,13 @@ export interface SupportPlan {
   note: string;
 }
 
+/** Пеналы и техника всегда на усиленных опорах. */
+export const HEAVY_SUPPORT_SYSTEM_ID: SupportSystemId = "heavy";
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-/** Минимально допустимый шаг между опорами внутри корпуса, см. */
-const MIN_LEG_SPACING_CM = 8;
 /** Допуск совмещения позиции с перегородкой, см. */
 const PARTITION_SNAP_CM = 4;
 /** Допуск объединения совпадающих позиций, см. */
@@ -104,6 +116,14 @@ function zoneOf(module: KitchenModule): "floor" | "upper" {
 
 function isTallModule(module: KitchenModule): boolean {
   return module.type === "tall" || module.type === "oven";
+}
+
+/**
+ * Таблица владельца: количество ножек на модуль по типу и ширине.
+ * Экспортируется для тестов и спецификации.
+ */
+export function legsPerModule(module: KitchenModule): number {
+  return legsForWidth(module, Math.max(0, module.width));
 }
 
 /** Позиции внутренних перегородок модуля, см от левого торца. */
@@ -144,46 +164,35 @@ function mergePositions(positions: SupportPosition[]): SupportPosition[] {
   return result;
 }
 
-function positionsForModule(
+/** Число опор по ширине модуля (без учёта второй ноги угла). */
+function legsForWidth(module: KitchenModule, width: number): number {
+  if (isTallModule(module)) {
+    if (module.fridge === true) return 6;
+    return width <= 60 ? 4 : 6;
+  }
+  if (width <= 80) return 4;
+  if (width <= 100) return 5;
+  return 6;
+}
+
+function positionsForWidth(
   module: KitchenModule,
   config: KitchenConfig,
   system: SupportSystem,
-  maxSpanCm: number,
-  maxLoadKgPerLeg: number,
+  width: number,
 ): SupportPosition[] {
-  const width = module.width;
   const edgeInset = clamp(Math.round(system.edgeInsetCm), 1, Math.floor(width / 4));
-  const loadPerModule =
-    (MODULE_LOAD_KG[module.type] ?? 0) *
-    (width / (MODULE_LOAD_REFERENCE_WIDTH[module.type] || 60));
-
-  // 1) Требование по пролёту: стойки от торца до торца с шагом не больше допустимого.
   const innerWidth = Math.max(0, width - edgeInset * 2);
-  const spanCount = Math.max(2, Math.ceil(innerWidth / maxSpanCm) + 1);
-
-  // 2) Требование по нагрузке: одна позиция — пара опор (спереди и сзади).
-  const loadCount = Math.max(
-    2,
-    Math.ceil(loadPerModule / Math.max(1, maxLoadKgPerLeg * 2)),
-  );
-
-  // 3) Пеналы: отдельная методика — повышенная масса и высота требуют
-  //    промежуточной опоры уже по ширине и обязательного крепления к стене.
-  const tallRule = isTallModule(module)
-    ? width >= system.tallCenterLegWidthCm
-      ? 3
-      : 2
-    : 2;
-
-  const target = Math.max(spanCount, loadCount, tallRule);
-  const maxBySpacing =
-    Math.floor(innerWidth / MIN_LEG_SPACING_CM) + (innerWidth > 0 ? 1 : 0);
-  const count = clamp(target, 2, Math.max(2, maxBySpacing));
-
+  const legs = legsForWidth(module, width);
   const positions: SupportPosition[] = [];
-  const add = (x: number, kind: SupportPositionKind) => {
+
+  const add = (x: number, kind: SupportPositionKind, single = false) => {
     if (x < 0.5 || x > width - 0.5) return;
-    positions.push({ x: Math.round(x * 10) / 10, kind });
+    positions.push({
+      x: Math.round(x * 10) / 10,
+      kind,
+      ...(single ? { single: true } : {}),
+    });
   };
 
   // Крайние опоры — под боковинами.
@@ -194,45 +203,44 @@ function positionsForModule(
     add(width / 2, "edge");
   }
 
-  // Промежуточные позиции равномерно внутри несущих габаритов.
-  for (let index = 1; index < count - 1; index += 1) {
-    if (innerWidth <= 0) break;
-    add(edgeInset + (innerWidth * index) / (count - 1), "span");
-  }
+  // Центр: 5 опор — одна одиночная по центру глубины; 6 — пара.
+  const partition = partitionPositions(module, config).find(
+    (x) => x > edgeInset + PARTITION_SNAP_CM && x < width - edgeInset - PARTITION_SNAP_CM,
+  );
+  const centreX = partition ?? width / 2;
+  const centreKind: SupportPositionKind = partition
+    ? "partition"
+    : isTallModule(module)
+      ? "tall-center"
+      : "span";
 
-  // Пеналы шире порога получают центральную опору под повышенной массой.
-  if (
-    isTallModule(module) &&
-    width >= system.tallCenterLegWidthCm &&
-    innerWidth > 0
-  ) {
-    add(width / 2, "tall-center");
-  }
-
-  // Внутренние перегородки — несущие элементы: опоры устанавливаются под ними.
-  for (const partition of partitionPositions(module, config)) {
-    if (partition <= edgeInset + PARTITION_SNAP_CM) continue;
-    if (partition >= width - edgeInset - PARTITION_SNAP_CM) continue;
-    add(partition, "partition");
-  }
+  if (legs === 5) add(centreX, centreKind, true);
+  if (legs === 6) add(centreX, centreKind);
 
   return mergePositions(positions);
+}
+
+function positionsForModule(
+  module: KitchenModule,
+  config: KitchenConfig,
+  system: SupportSystem,
+): SupportPosition[] {
+  return positionsForWidth(module, config, system, module.width);
 }
 
 function supportsForModule(
   module: KitchenModule,
   config: KitchenConfig,
   system: SupportSystem,
-  maxSpanCm: number,
-  maxLoadKgPerLeg: number,
   plinthClips: boolean,
-  plinthScrews: boolean,
 ): ModuleSupports {
   const base: ModuleSupports = {
     moduleId: module.id,
     moduleType: module.type,
+    systemId: system.id,
     excluded: false,
     positions: [],
+    sidePositions: [],
     front: 0,
     back: 0,
     legs: 0,
@@ -253,25 +261,28 @@ function supportsForModule(
     };
   }
 
-  const positions = positionsForModule(
-    module,
-    config,
-    system,
-    maxSpanCm,
-    maxLoadKgPerLeg,
-  );
+  const positions = positionsForModule(module, config, system);
+  const cornerSideLen =
+    module.type === "corner"
+      ? Math.max(
+          0,
+          (module.cornerSide ?? module.width) -
+            Math.min(module.depth, module.cornerSide ?? module.width),
+        )
+      : 0;
+  const sidePositions =
+    cornerSideLen > 0
+      ? positionsForWidth(module, config, system, cornerSideLen)
+      : [];
+  const allPositions = [...positions, ...sidePositions];
+  const pairs = allPositions.filter((position) => !position.single).length;
+  const singles = allPositions.length - pairs;
+  const front = pairs;
+  const back = pairs;
+  const legs = pairs * 2 + singles;
 
-  // Каждая позиция — передняя и задняя опора под несущими элементами.
-  const front = positions.length;
-  const back = positions.length;
-  const legs = front + back;
-
-  // Цоколь крепится только к опорам нижнего ряда по его лицевой стороне.
+  // Цоколь крепится только к передним опорам нижнего ряда.
   const clips = plinthClips ? front * system.clipsPerLeg : 0;
-  const screws = plinthScrews ? front * system.screwsPerLeg : 0;
-
-  // Пеналы: крепление к стене от высоты корпуса (плюс промежуточные опоры
-  // добавляются на уровне позиций при ширине от порога системы).
   const anchors = isTallModule(module)
     ? Math.max(1, Math.ceil(module.height / system.tallAnchorSpacingCm))
     : 0;
@@ -279,67 +290,83 @@ function supportsForModule(
   return {
     ...base,
     positions,
+    sidePositions,
     front,
     back,
     legs,
     clips,
-    screws,
+    screws: 0,
     anchors,
   };
 }
 
 export function computeSupports(config: KitchenConfig, _inputs?: CalculationInputs): SupportPlan {
   void _inputs; // зарезервировано для CA-T-304/306; текущий источник — content.
-  const system = findSupportSystem(config.supports?.systemId);
-  const maxSpanCm = config.supports?.maxSpanCm ?? system.maxSpanCm;
-  const maxLoadKgPerLeg = config.supports?.maxLoadKgPerLeg ?? system.maxLoadKgPerLeg;
-
+  const standardSystem = findSupportSystem(config.supports?.systemId);
+  const heavySystem = findSupportSystem(HEAVY_SUPPORT_SYSTEM_ID);
   const mount = findPlinthMount(config.plinthMount);
   const plinthClips = config.plinth === true && mount.id === "clips";
-  const plinthScrews = config.plinth === true && mount.id === "hidden";
 
   const modules = config.modules.map((module) =>
     supportsForModule(
       module,
       config,
-      system,
-      maxSpanCm,
-      maxLoadKgPerLeg,
+      /*
+       * Пеналы, техника и модуль «Варочная + духовой шкаф» (духовка
+       * 30–40 кг + варочная панель) — только усиленные опоры.
+       */
+      isTallModule(module) || module.type === "hobOven"
+        ? heavySystem
+        : standardSystem,
       plinthClips,
-      plinthScrews,
     ),
   );
 
   const legs = modules.reduce((sum, item) => sum + item.legs, 0);
   const frontLegs = modules.reduce((sum, item) => sum + item.front, 0);
   const backLegs = modules.reduce((sum, item) => sum + item.back, 0);
+  const legsStandard = modules
+    .filter((item) => item.systemId !== HEAVY_SUPPORT_SYSTEM_ID)
+    .reduce((sum, item) => sum + item.legs, 0);
+  const legsHeavy = modules
+    .filter((item) => item.systemId === HEAVY_SUPPORT_SYSTEM_ID)
+    .reduce((sum, item) => sum + item.legs, 0);
   const clips = modules.reduce((sum, item) => sum + item.clips, 0);
-  const screws = modules.reduce((sum, item) => sum + item.screws, 0);
+  const screws = 0;
   const anchors = modules.reduce((sum, item) => sum + item.anchors, 0);
 
-  const cost =
-    legs * system.legPrice +
-    clips * system.clipPrice +
-    screws * system.screwPrice +
-    anchors * system.anchorPrice;
+  const priceOf = (id: SupportSystemId) => findSupportSystem(id);
+  const costParts = {
+    legs: modules.reduce(
+      (sum, item) => sum + item.legs * priceOf(item.systemId).legPrice,
+      0,
+    ),
+    clips: modules.reduce(
+      (sum, item) => sum + item.clips * priceOf(item.systemId).clipPrice,
+      0,
+    ),
+    screws: 0,
+    anchors: modules.reduce(
+      (sum, item) => sum + item.anchors * priceOf(item.systemId).anchorPrice,
+      0,
+    ),
+  };
 
   return {
-    systemId: system.id,
+    systemId: standardSystem.id,
     modules,
     legs,
     frontLegs,
     backLegs,
+    legsStandard,
+    legsHeavy,
     clips,
     screws,
     anchors,
-    cost,
-    costParts: {
-      legs: legs * system.legPrice,
-      clips: clips * system.clipPrice,
-      screws: screws * system.screwPrice,
-      anchors: anchors * system.anchorPrice,
-    },
-    preliminary: system.source === "preliminary",
+    tallAnchorSpacingCm: heavySystem.tallAnchorSpacingCm,
+    cost: costParts.legs + costParts.clips + costParts.screws + costParts.anchors,
+    costParts,
+    preliminary: standardSystem.source === "preliminary" || heavySystem.source === "preliminary",
     note: SUPPORTS_PRELIMINARY_NOTE,
   };
 }

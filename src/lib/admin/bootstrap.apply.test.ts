@@ -43,9 +43,9 @@ describe("CA-T-306A production apply (isolated SQLite)", () => {
     await seedRulesSnapshotFixture();
 
     expect(first.written).toEqual({
-      priceItems: 93,
-      catalogItems: 60,
-      modulePresets: 8,
+      priceItems: 97,
+      catalogItems: 50,
+      modulePresets: 15,
       pricingVersions: 1,
     });
     expect(first.version.id).toBe("price-2026.11.1");
@@ -58,16 +58,18 @@ describe("CA-T-306A production apply (isolated SQLite)", () => {
     const catalogs = await readCollection<CatalogItem>("catalog-items.json");
     const presets = await readCollection<ModulePreset>("module-presets.json");
     const versions = await readCollection<PricingVersion>("pricing-versions.json");
-    expect(prices).toHaveLength(93);
-    expect(catalogs).toHaveLength(60);
-    expect(presets).toHaveLength(8);
+    expect(prices).toHaveLength(97);
+    expect(catalogs).toHaveLength(50);
+    expect(presets).toHaveLength(15);
     expect(versions).toHaveLength(1);
     expect(versions[0]?.signedAdjustments).toContainEqual({
-      key: "plinth:ldsp:pvc04",
-      amount: -120,
+      key: "plinth:mdf:paint",
+      amount: 700,
     });
 
-    for (const [type] of Object.entries(KITCHEN_MODULES)) {
+    for (const [type, preset] of Object.entries(KITCHEN_MODULES)) {
+      // Пресеты без тарифа (basePrice = 0) не входят в начальный импорт.
+      if (preset.basePrice <= 0) continue;
       const config = {
         ...defaultKitchen(),
         modules: [
@@ -101,9 +103,9 @@ describe("CA-T-306A production apply (isolated SQLite)", () => {
       modulePresets: 0,
       pricingVersions: 0,
     });
-    expect(await readCollection("price-items.json")).toHaveLength(93);
-    expect(await readCollection("catalog-items.json")).toHaveLength(60);
-    expect(await readCollection("module-presets.json")).toHaveLength(8);
+    expect(await readCollection("price-items.json")).toHaveLength(97);
+    expect(await readCollection("catalog-items.json")).toHaveLength(50);
+    expect(await readCollection("module-presets.json")).toHaveLength(15);
     expect(await readCollection("pricing-versions.json")).toHaveLength(1);
   });
 });

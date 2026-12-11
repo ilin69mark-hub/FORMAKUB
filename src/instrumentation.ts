@@ -10,6 +10,11 @@ import { recoverCompositionPublications } from "@/lib/admin/composition-journal"
 import { recoverCompositionTransitions } from "@/lib/admin/composition-transition-journal";
 import { recoverPendingRulesTransitions } from "@/lib/admin/project-rules-transition";
 import { evaluateRulesPublicationConfig } from "@/lib/admin/rules-publication-config";
+import {
+  resolveNotificationWorkerEnabled,
+  startNotificationWorker,
+  stopNotificationWorker,
+} from "@/lib/notifications/worker";
 
 /**
  * Инструментация приложения (Node-runtime; Next.js `register()` при старте
@@ -121,5 +126,22 @@ export async function register(): Promise<void> {
     process.once("SIGTERM", stopWorker);
     process.once("SIGINT", stopWorker);
     process.once("beforeExit", stopWorker);
+  }
+
+  if (
+    resolveNotificationWorkerEnabled(
+      process.env.NODE_ENV,
+      process.env.FORMAKUB_NOTIFY_WORKER,
+    )
+  ) {
+    startNotificationWorker(
+      Number(process.env.FORMAKUB_NOTIFY_INTERVAL_MS) > 0
+        ? Number(process.env.FORMAKUB_NOTIFY_INTERVAL_MS)
+        : 60_000,
+    );
+    const stopNotifications = () => stopNotificationWorker();
+    process.once("SIGTERM", stopNotifications);
+    process.once("SIGINT", stopNotifications);
+    process.once("beforeExit", stopNotifications);
   }
 }

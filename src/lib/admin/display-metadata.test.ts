@@ -42,14 +42,14 @@ afterAll(() => {
 });
 
 describe("CA-T-306D Phase 2: display-metadata", () => {
-  it("seed: 33 lineDefinitions, exact texts, fingerprint, catalog labels/source", async () => {
+  it("seed: 43 lineDefinitions, exact texts, fingerprint, catalog labels/source", async () => {
     const metadata = await seedDisplayMetadata({
       actorId: "bootstrap:ca-t-306d",
       actorRole: "system",
     });
 
-    expect(Object.keys(metadata.lineDefinitions)).toHaveLength(33);
-    expect(DISPLAY_LINE_IDS).toHaveLength(33);
+    expect(Object.keys(metadata.lineDefinitions)).toHaveLength(43);
+    expect(DISPLAY_LINE_IDS).toHaveLength(43);
     expect(metadata.supportsPreliminaryNote).toContain("Количества опор — предварительный расчёт");
     expect(metadata.disclaimer).toContain("Предварительный расчёт");
     expect(metadata.catalogLabels.bodyMaterial.ldsp).toBe("ЛДСП");

@@ -299,11 +299,11 @@ describe("CA-T-613: draft API и RBAC", () => {
     expect(crossOrigin.status).toBe(403);
   });
 
-  it("rate-limit: 7-я мутация с одного IP → 429", async () => {
+  it("rate-limit: 61-я мутация с одного IP → 429", async () => {
     getCurrentSession.mockResolvedValue(ADMIN);
     const payload = JSON.stringify(ruleBody());
     let last = 0;
-    for (let attempt = 0; attempt < 7; attempt += 1) {
+    for (let attempt = 0; attempt < 61; attempt += 1) {
       const response = await createRule(
         new NextRequest("http://localhost/api/admin/rules", {
           method: "POST",

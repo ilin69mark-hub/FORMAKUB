@@ -6,6 +6,7 @@ interface Bucket {
 const buckets = new Map<string, Bucket>();
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_REQUESTS = 6;
+const ADMIN_MAX_REQUESTS = 60;
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -13,7 +14,7 @@ export interface RateLimitResult {
   remaining: number;
 }
 
-export function checkRateLimit(key: string): RateLimitResult {
+export function checkRateLimit(key: string, maxRequests = MAX_REQUESTS): RateLimitResult {
   const now = Date.now();
   const bucket = buckets.get(key);
 
@@ -22,11 +23,11 @@ export function checkRateLimit(key: string): RateLimitResult {
     return {
       allowed: true,
       retryAfterSeconds: Math.ceil(WINDOW_MS / 1000),
-      remaining: MAX_REQUESTS - 1,
+      remaining: maxRequests - 1,
     };
   }
 
-  if (bucket.count >= MAX_REQUESTS) {
+  if (bucket.count >= maxRequests) {
     return {
       allowed: false,
       retryAfterSeconds: Math.ceil((bucket.resetAt - now) / 1000),
@@ -38,7 +39,7 @@ export function checkRateLimit(key: string): RateLimitResult {
   return {
     allowed: true,
     retryAfterSeconds: Math.ceil((bucket.resetAt - now) / 1000),
-    remaining: MAX_REQUESTS - bucket.count,
+    remaining: maxRequests - bucket.count,
   };
 }
 
@@ -49,4 +50,9 @@ export function clientKey(headers: Headers): string {
     if (first) return first;
   }
   return headers.get("x-real-ip") ?? "unknown";
+}
+
+/** Админские мутации: тот же алгоритм, но рабочий лимит вместо антиспам-6. */
+export function adminMutationRateLimitResult(headers: Headers) {
+  return checkRateLimit(`admin:${clientKey(headers)}`, ADMIN_MAX_REQUESTS);
 }

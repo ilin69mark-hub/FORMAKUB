@@ -13,9 +13,14 @@ import { defaultKitchen } from "@/lib/configurator/defaults";
 import type { StoredProject } from "@/lib/configurator/types";
 import { storedProjectSchema } from "@/lib/configurator/schema";
 import { getInspectorProject } from "@/lib/admin/calculation-inspector";
-import { recalculateProject, saveProject } from "@/lib/server/projects";
+import type { PricingVersion } from "@/lib/admin/schema";
+import { recalculateProject, saveProject, saveProjectRevision } from "@/lib/server/projects";
+import { configFingerprint, currentRevision } from "@/lib/server/project-revisions";
 import { readCollection, updateCollection } from "@/lib/server/store";
-import { seedRulesSnapshotFixture } from "@/lib/server/rules-test-fixture";
+import {
+  rulesSnapshotFixture,
+  seedRulesSnapshotFixture,
+} from "@/lib/server/rules-test-fixture";
 
 let dir = "";
 const NOW = "2026-11-16T00:00:00.000Z";
@@ -95,6 +100,36 @@ async function writeComposition(
       result: undefined,
     }),
   );
+}
+
+/** Project Lifecycle: no-op при неизменном breakdown — нужна новая версия цен. */
+async function addPriceVersion(id: string, seq: number): Promise<void> {
+  const versions = await readCollection<PricingVersion>("pricing-versions.json");
+  const base = versions.find((version) => version.status === "published");
+  if (!base) throw new Error("нет опубликованной версии прайса");
+  await updateCollection<PricingVersion, void>("pricing-versions.json", (items) => ({
+    items: [
+      ...items.map((version) =>
+        version.status === "published"
+          ? { ...version, status: "superseded" as const }
+          : version,
+      ),
+      {
+        ...base,
+        id,
+        label: id,
+        status: "published" as const,
+        snapshot: base.snapshot.map((item) => ({
+          ...item,
+          amount: item.amount + 1000,
+        })),
+        publishedSeq: seq,
+        publishedAt: NOW,
+        publishedBy: "test",
+      },
+    ],
+    result: undefined,
+  }));
 }
 
 async function readProject(id: string): Promise<StoredProject> {
@@ -325,10 +360,12 @@ describe("E4: сохранение CompositionTrace в ProjectPriceHistory", () 
     const firstTrace = firstEvent.compositionTrace;
     expect(firstTrace).toBeDefined();
 
+    await addPriceVersion("price-e4.2", 2);
+
     const result = await recalculateProject({
       projectId: saved.project.id,
       operationId: "e4-recalc-1",
-      targetPriceVersionId: beforeProject.priceVersion!,
+      targetPriceVersionId: "price-e4.2",
       expectedProjectCalcVersion: beforeProject.calcVersion!,
       requiredExecutedCalcVersion: beforeProject.calcVersion!,
       expectedSourcePriceVersion: beforeProject.priceVersion!,
@@ -353,7 +390,7 @@ describe("E4: сохранение CompositionTrace в ProjectPriceHistory", () 
     const replay = await recalculateProject({
       projectId: saved.project.id,
       operationId: "e4-recalc-1",
-      targetPriceVersionId: beforeProject.priceVersion!,
+      targetPriceVersionId: "price-e4.2",
       expectedProjectCalcVersion: beforeProject.calcVersion!,
       requiredExecutedCalcVersion: beforeProject.calcVersion!,
       expectedSourcePriceVersion: beforeProject.priceVersion!,
@@ -693,5 +730,223 @@ describe("Drift-диагностики версий тарифа: trace → ис
     expect(inspected.data.compositionTrace.status).toBe("absent");
     expect(inspected.data.compositionTrace.source).toBe("none");
     expect(inspected.data.compositionTrace.issues).toEqual([]);
+  });
+});
+
+describe("Project Lifecycle: composition pin при PATCH (F-01/F-03/F-16)", () => {
+  async function upsertComposition(
+    id: string,
+    lines: unknown[],
+    status: "published" | "superseded",
+    seq: number,
+  ): Promise<void> {
+    await updateCollection<Record<string, unknown>, void>(
+      "composition-versions.json",
+      (items) => ({
+        items: [
+          ...items.filter((item) => item.id !== id),
+          { ...compositionRecord(lines, seq), id, status },
+        ],
+        result: undefined,
+      }),
+    );
+  }
+
+  it("действующий pin: новая ревизия ссылается на тот же состав и правила", async () => {
+    const compositionId = "composition-e4-patch";
+    await upsertComposition(compositionId, fixtureLines(), "published", 95);
+
+    const saved = await saveProject({
+      config: defaultKitchen(),
+      compositionVersionId: compositionId,
+      operationId: "e4-patch-save",
+    });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+
+    const before = await readProject(saved.project.id);
+    const firstEvent = before.priceHistory![0]!;
+    const firstSnapshot = JSON.stringify(firstEvent);
+    const rulesSnapshotId = before.rulesSnapshotId;
+    const revisionId = currentRevision(before).id;
+
+    const patched = await saveProjectRevision({
+      projectId: saved.project.id,
+      config: { ...defaultKitchen(), promoCode: "DEMO10" },
+      expectedRevisionId: revisionId,
+      operationId: "e4-patch-update",
+    });
+    expect(patched.ok).toBe(true);
+    if (!patched.ok) return;
+    expect(patched.revisionNumber).toBe(2);
+
+    const after = await readProject(saved.project.id);
+    /* Исторический snapshot не перезаписан (append-only). */
+    expect(JSON.stringify(after.priceHistory![0])).toBe(firstSnapshot);
+    /* Текущий pin проекта не подменён текущим published-составом. */
+    expect(after.compositionVersionId).toBe(compositionId);
+    expect(after.rulesSnapshotId).toBe(rulesSnapshotId);
+
+    const event = after.priceHistory![1]!;
+    expect(event.kind).toBe("config_revision");
+    expect(event.revisionNumber).toBe(2);
+    expect(event.compositionVersionId).toBe(compositionId);
+    expect(event.compositionTrace?.compositionVersionId).toBe(compositionId);
+    expect(event.compositionTrace?.rulesSnapshotId).toBe(
+      rulesSnapshotId ?? event.compositionTrace?.rulesSnapshotId,
+    );
+    /* configFingerprint соответствует сохранённой конфигурации. */
+    expect(event.configFingerprint).toBe(configFingerprint(event.config!));
+
+    await upsertComposition(compositionId, fixtureLines(), "superseded", 95);
+  });
+
+  it("superseded pin: сохранение отклоняется, проект не изменён", async () => {
+    const compositionId = "composition-e4-superseded";
+    await upsertComposition(compositionId, fixtureLines(), "published", 96);
+
+    const saved = await saveProject({
+      config: defaultKitchen(),
+      compositionVersionId: compositionId,
+      operationId: "e4-superseded-save",
+    });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    const before = await readProject(saved.project.id);
+    const revisionId = currentRevision(before).id;
+
+    await upsertComposition(compositionId, fixtureLines(), "superseded", 96);
+    /* Появляется новый published-состав: автоматического переприкрепления нет. */
+    await upsertComposition("composition-e4-newer", fixtureLines(), "published", 99);
+
+    const patched = await saveProjectRevision({
+      projectId: saved.project.id,
+      config: { ...defaultKitchen(), promoCode: "DEMO10" },
+      expectedRevisionId: revisionId,
+      operationId: "e4-superseded-patch",
+    });
+    expect(patched.ok).toBe(false);
+    if (patched.ok) return;
+    expect(patched.status).toBe(422);
+    expect(
+      patched.issues.some(
+        (issue) =>
+          issue.code === "COMPOSITION_VERSION_INVALID" &&
+          issue.path === "inputs.composition",
+      ),
+    ).toBe(true);
+
+    /* Проект не изменён: ни ревизии, ни цены, ни pin. */
+    expect(JSON.stringify(await readProject(saved.project.id))).toBe(
+      JSON.stringify(before),
+    );
+    await upsertComposition(compositionId, fixtureLines(), "superseded", 96);
+    await upsertComposition("composition-e4-newer", fixtureLines(), "superseded", 99);
+  });
+
+  it("конфигурация, не покрытая pin, отклоняется с полезной ошибкой", async () => {
+    const compositionId = "composition-e4-partial";
+    const partialLines = fixtureLines().filter(
+      (line) => line.moduleType !== "tall",
+    );
+    await upsertComposition(compositionId, partialLines, "published", 97);
+
+    const noTall = {
+      ...defaultKitchen(),
+      modules: defaultKitchen().modules.filter((module) => module.type !== "tall"),
+    };
+    const saved = await saveProject({
+      config: noTall,
+      compositionVersionId: compositionId,
+      operationId: "e4-partial-save",
+    });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    const before = await readProject(saved.project.id);
+    const revisionId = currentRevision(before).id;
+
+    const patched = await saveProjectRevision({
+      projectId: saved.project.id,
+      config: defaultKitchen(),
+      expectedRevisionId: revisionId,
+      operationId: "e4-partial-patch",
+    });
+    expect(patched.ok).toBe(false);
+    if (patched.ok) return;
+    expect(patched.status).toBe(422);
+    expect(
+      patched.issues.some(
+        (issue) =>
+          issue.code === "COMPOSITION_VERSION_INVALID" &&
+          issue.path.startsWith("inputs.composition."),
+      ),
+    ).toBe(true);
+    expect(JSON.stringify(await readProject(saved.project.id))).toBe(
+      JSON.stringify(before),
+    );
+    await upsertComposition(compositionId, partialLines, "superseded", 97);
+  });
+});
+
+
+describe("Project Lifecycle: правила ревизии в trace (OQ-11)", () => {
+  it("pin проекта не меняется, использованные правила различимы по trace", async () => {
+    const compositionId = "composition-e4-rules";
+    await updateCollection<Record<string, unknown>, void>(
+      "composition-versions.json",
+      (items) => ({
+        items: [
+          ...items.filter((item) => item.id !== compositionId),
+          { ...compositionRecord(fixtureLines(), 98), id: compositionId, status: "published" },
+        ],
+        result: undefined,
+      }),
+    );
+
+    const saved = await saveProject({
+      config: defaultKitchen(),
+      compositionVersionId: compositionId,
+      operationId: "oq11-save",
+    });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+
+    const before = await readProject(saved.project.id);
+    const projectRulesPin = before.rulesSnapshotId;
+    const firstEventSnapshot = JSON.stringify(before.priceHistory![0]);
+    expect(projectRulesPin).toBeDefined();
+    expect(before.priceHistory![0]!.compositionTrace?.rulesSnapshotId).toBe(
+      projectRulesPin,
+    );
+
+    /* Публикуется второй активный снимок правил с тем же содержимым. */
+    const second = {
+      ...rulesSnapshotFixture(),
+      id: "rules-test-fixture-2",
+      publishedSeq: 2,
+    };
+    await updateCollection<Record<string, unknown>, void>(
+      "rules-snapshots.json",
+      (items) => ({ items: [...items, second], result: undefined }),
+    );
+
+    const patched = await saveProjectRevision({
+      projectId: saved.project.id,
+      config: { ...defaultKitchen(), promoCode: "DEMO10" },
+      expectedRevisionId: currentRevision(before).id,
+      operationId: "oq11-patch",
+    });
+    expect(patched.ok).toBe(true);
+    if (!patched.ok) return;
+
+    const after = await readProject(saved.project.id);
+    /* Pin проекта не меняется автоматически. */
+    expect(after.rulesSnapshotId).toBe(projectRulesPin);
+    /* Фактически использованные правила зафиксированы в trace ревизии. */
+    expect(after.priceHistory![1]!.compositionTrace?.rulesSnapshotId).toBe(
+      "rules-test-fixture-2",
+    );
+    /* Исторический trace не изменён. */
+    expect(JSON.stringify(after.priceHistory![0])).toBe(firstEventSnapshot);
   });
 });

@@ -32,7 +32,7 @@ function writeJson(file: string, data: unknown): void {
   writeFileSync(path.join(dir, file), JSON.stringify(data), "utf8");
 }
 
-/** JSON-фикстуры всех сущностей ДО миграции (включая ранее подтверждённые 93/90). */
+/** JSON-фикстуры всех сущностей ДО миграции (включая ранее подтверждённые 91/88). */
 function seedJsonCollections(): void {
   writeJson("projects.json", [
     {
@@ -45,9 +45,9 @@ function seedJsonCollections(): void {
   ]);
   writeJson("leads.json", [{ id: "l1", createdAt: "2026-11-01T00:00:00.000Z" }]);
 
-  // 93 PriceItem — тот же состав, что подтверждён CA-T-208 (buildImportSpec).
+  // 97 PriceItem — состав CA-T-208 + ставки Г-образных углов (ревизия 2026-11-25).
   const spec = buildImportSpec();
-  expect(spec.entries.length).toBe(93);
+  expect(spec.entries.length).toBe(97);
   writeJson(
     "price-items.json",
     spec.entries.map((entry) => ({
@@ -66,7 +66,7 @@ function seedJsonCollections(): void {
   );
 
   const used = spec.entries.filter((entry) => entry.usage === "used");
-  expect(used.length).toBe(90);
+  expect(used.length).toBe(94);
   writeJson("pricing-versions.json", [
     {
       id: "price-demo-2026-01",
@@ -177,7 +177,7 @@ describe("resolveStorageKind (ADR-01, production-активация)", () => {
 });
 
 describe("миграция JSON → SQLite: сверка до/после (§5, ADR-01 п.7)", () => {
-  it("первое обращение мигрирует все сущности: counts, id, содержимое, 93/90", async () => {
+  it("первое обращение мигрирует все сущности: counts, id, содержимое, 95/92", async () => {
     seedJsonCollections();
 
     // Фактический триггер миграции: первое чтение через единый фасад.
@@ -191,14 +191,14 @@ describe("миграция JSON → SQLite: сверка до/после (§5, A
     // Counts и содержимое после миграции.
     expect(projects.length).toBe(1);
     expect(projects[0]).toMatchObject({ id: "p1", price: 221600 });
-    expect(items.length).toBe(93); // ранее подтверждённые данные CA-T-208
-    expect(new Set(items.map((item) => item.id)).size).toBe(93);
+    expect(items.length).toBe(97); // CA-T-208 + ревизия углов + декоры столешниц
+    expect(new Set(items.map((item) => item.id)).size).toBe(97);
     const draftVersion = versions.find((version) => version.id === "price-demo-2026-01") as
       | { status: string; snapshot: Array<{ priceItemId: string; amount: number }> }
       | undefined;
     expect(draftVersion?.status).toBe("draft");
-    expect(draftVersion?.snapshot.length).toBe(90); // ранее подтверждённый снимок
-    expect(new Set(draftVersion!.snapshot.map((entry) => entry.priceItemId)).size).toBe(90);
+    expect(draftVersion?.snapshot.length).toBe(94); // снимок: 97 − 3 неиспользуемых
+    expect(new Set(draftVersion!.snapshot.map((entry) => entry.priceItemId)).size).toBe(94);
     expect(changes.length).toBe(1);
     expect(audit.length).toBe(1);
     expect(presets.length).toBe(1);
@@ -217,7 +217,7 @@ describe("миграция JSON → SQLite: сверка до/после (§5, A
     // Повторные обращения не мигрируют повторно (идемпотентность).
     const archivesBefore = readdirSync(dir).filter((name) => name.includes(".migrated-")).length;
     const again = await readCollection<Record<string, unknown>>("price-items.json");
-    expect(again.length).toBe(93);
+    expect(again.length).toBe(97);
     expect(
       readdirSync(dir).filter((name) => name.includes(".migrated-")).length,
     ).toBe(archivesBefore);
@@ -268,9 +268,9 @@ describe("backup/restore (ADR-03 в объёме карточки INFRA-SQLITE-0
     expect(existsSync(result.file)).toBe(true);
     expect(verifyIntegrity(result.file)).toBe("ok");
 
-    // Содержимое копии: те же 93 ставки (снимок согласован при активной БД).
+    // Содержимое копии: те же 97 ставок (снимок согласован при активной БД).
     const copy = await readCollectionFrom(result.file, "price-items.json");
-    expect(copy.length).toBe(93);
+    expect(copy.length).toBe(97);
   });
 
   it("restore: согласованное состояние в целевом каталоге, повторное чтение успешно", async () => {
@@ -292,10 +292,10 @@ describe("backup/restore (ADR-03 в объёме карточки INFRA-SQLITE-0
     try {
       const items = await readCollection("price-items.json");
       const versions = await readCollection("pricing-versions.json");
-      expect(items.length).toBe(93);
+      expect(items.length).toBe(97);
       expect(
         (versions[0] as { snapshot: unknown[] }).snapshot.length,
-      ).toBe(90);
+      ).toBe(94);
     } finally {
       process.env.FORMAKUB_DATA_DIR = prev;
     }

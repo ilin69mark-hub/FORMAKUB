@@ -24,7 +24,7 @@ export function CompositionProductionActions({
   if (status === "approved") {
     return (
       <p className="text-[0.72rem] text-emerald-900">
-        Production Gate: approved{approvedBy ? ` · ${approvedBy}` : ""}. Published
+        Production Gate: пройден{approvedBy ? ` · ${approvedBy}` : ""}. Публикация
         и production-ready — разные состояния.
       </p>
     );

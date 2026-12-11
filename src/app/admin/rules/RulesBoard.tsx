@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { formatDateTime } from "@/lib/format/date";
 
 import type { ManagedRule, RulesSnapshot } from "@/lib/admin/managed-rules";
 import {
@@ -31,6 +32,19 @@ interface FormState {
   affects: string[];
   condition: string;
 }
+
+/** Отображаемые названия статусов/источников правил (значения в данных не меняются). */
+const STATUS_LABELS: Record<string, string> = {
+  draft: "черновик",
+  published: "опубликован",
+  archived: "в архиве",
+};
+
+const SOURCE_LABELS: Record<string, string> = {
+  preliminary: "предварительное",
+  datasheet: "по документации",
+  owner_confirmed: "подтверждено владельцем",
+};
 
 const EMPTY_FORM: FormState = {
   name: "",
@@ -186,7 +200,7 @@ export function RulesBoard({ initialRules, initialSnapshots, initialActive }: Pr
       return;
     }
     const body = (await response.json()) as { data: ManagedRule };
-    setMessage(revision ? "Создана новая draft-редакция." : editing ? "Сохранено." : "Правило создано (draft).");
+    setMessage(revision ? "Создана новая черновая редакция." : editing ? "Сохранено." : "Правило создано (черновик).");
     setEditing(null);
     await refresh();
     await selectRule(body.data.id);
@@ -257,7 +271,7 @@ export function RulesBoard({ initialRules, initialSnapshots, initialActive }: Pr
       data: { replay: boolean; rulesSnapshotId: string; updatedAt: string };
     };
     setMessage(
-      `${body.data.replay ? "Replay" : "Переход выполнен"}: ${body.data.rulesSnapshotId} @ ${body.data.updatedAt}.`,
+      `${body.data.replay ? "Повтор (replay)" : "Переход выполнен"}: ${body.data.rulesSnapshotId} @ ${formatDateTime(body.data.updatedAt)}.`,
     );
   }
 
@@ -275,7 +289,7 @@ export function RulesBoard({ initialRules, initialSnapshots, initialActive }: Pr
             placeholder="Поиск по id/названию"
             className="rounded border px-3 py-1 text-sm"
           />
-          <span className="text-xs text-neutral-500">active snapshot: {active?.id ?? "нет"}</span>
+          <span className="text-xs text-neutral-500">активный снимок: {active?.id ?? "нет"}</span>
         </div>
         <table className="w-full text-left text-sm">
           <thead>
@@ -296,7 +310,7 @@ export function RulesBoard({ initialRules, initialSnapshots, initialActive }: Pr
                   </button>
                 </td>
                 <td className="p-2">{rule.name}</td>
-                <td className="p-2">{rule.status}</td>
+                <td className="p-2">{STATUS_LABELS[rule.status] ?? rule.status}</td>
                 <td className="p-2">{rule.version}</td>
                 <td className="p-2">{formatRuleValue(rule)}</td>
               </tr>
@@ -309,10 +323,10 @@ export function RulesBoard({ initialRules, initialSnapshots, initialActive }: Pr
         <section className="space-y-2 rounded border p-4">
           <h3 className="font-semibold">Карточка: {selected.id}</h3>
           <p className="text-sm">
-            Статус: {selected.status}; версия: {selected.version}; редакций в линии: {revisions.length}
+            Статус: {STATUS_LABELS[selected.status] ?? selected.status}; версия: {selected.version}; редакций в линии: {revisions.length}
           </p>
           <p className="text-sm">assigns: {selected.assigns}; affects: {selected.affects.join(", ")}</p>
-          <p className="text-sm">Источник: {selected.source} · {selected.sourceRef}</p>
+          <p className="text-sm">Источник: {SOURCE_LABELS[selected.source] ?? selected.source} · {selected.sourceRef}</p>
           <div className="max-h-40 overflow-auto rounded bg-neutral-50 p-2 text-xs">
             <pre>{JSON.stringify(selected.condition, null, 2)}</pre>
           </div>
@@ -325,34 +339,34 @@ export function RulesBoard({ initialRules, initialSnapshots, initialActive }: Pr
                 setForm(formFromRule(selected));
               }}
             >
-              {selected.status === "draft" ? "Редактировать draft" : "Новая draft-редакция"}
+              {selected.status === "draft" ? "Редактировать черновик" : "Новая черновая редакция"}
             </button>
           )}
         </section>
       )}
 
       <section className="space-y-2 rounded border p-4">
-        <h3 className="font-semibold">{editing ? (editing.status === "published" ? "Новая редакция" : "Редактирование draft") : "Создать draft-правило"}</h3>
+        <h3 className="font-semibold">{editing ? (editing.status === "published" ? "Новая редакция" : "Редактирование черновика") : "Создать правило-черновик"}</h3>
         <div className="grid gap-2 md:grid-cols-2">
           <input className="rounded border px-2 py-1" placeholder="Название" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
           <input className="rounded border px-2 py-1" placeholder="Описание" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
           <input className="rounded border px-2 py-1" placeholder="sourceRef" value={form.sourceRef} onChange={(event) => setForm({ ...form, sourceRef: event.target.value })} />
           <input className="rounded border px-2 py-1" placeholder="assigns" value={form.assigns} onChange={(event) => setForm({ ...form, assigns: event.target.value })} />
           <select className="rounded border px-2 py-1" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })}>
-            <option value="quantity">quantity</option>
-            <option value="purpose">purpose</option>
-            <option value="norm">norm</option>
-            <option value="condition">condition</option>
+            <option value="quantity">количество</option>
+            <option value="purpose">назначение</option>
+            <option value="norm">норма</option>
+            <option value="condition">условие</option>
           </select>
           <select className="rounded border px-2 py-1" value={form.scope} onChange={(event) => setForm({ ...form, scope: event.target.value })}>
-            <option value="kitchen">kitchen</option>
-            <option value="wardrobe">wardrobe</option>
-            <option value="shared">shared</option>
+            <option value="kitchen">кухня</option>
+            <option value="wardrobe">шкаф</option>
+            <option value="shared">общее</option>
           </select>
           <select className="rounded border px-2 py-1" value={form.source} onChange={(event) => setForm({ ...form, source: event.target.value })}>
-            <option value="owner_confirmed">owner_confirmed</option>
-            <option value="datasheet">datasheet</option>
-            <option value="preliminary">preliminary</option>
+            <option value="owner_confirmed">подтверждено владельцем</option>
+            <option value="datasheet">по документации</option>
+            <option value="preliminary">предварительное</option>
           </select>
           <select className="rounded border px-2 py-1" value={form.valueType} onChange={(event) => setForm({ ...form, valueType: event.target.value })}>
             <option value="int">int</option>
@@ -365,13 +379,13 @@ export function RulesBoard({ initialRules, initialSnapshots, initialActive }: Pr
           <input className="rounded border px-2 py-1" placeholder="unit (опц.)" value={form.unit} onChange={(event) => setForm({ ...form, unit: event.target.value })} />
         </div>
         <div className="flex gap-4 text-sm">
-          <label><input type="checkbox" checked={form.affects.includes("quantity")} onChange={(event) => setForm({ ...form, affects: event.target.checked ? [...new Set([...form.affects, "quantity"])] : form.affects.filter((item) => item !== "quantity") })} /> quantity</label>
-          <label><input type="checkbox" checked={form.affects.includes("price")} onChange={(event) => setForm({ ...form, affects: event.target.checked ? [...new Set([...form.affects, "price"])] : form.affects.filter((item) => item !== "price") })} /> price</label>
+          <label><input type="checkbox" checked={form.affects.includes("quantity")} onChange={(event) => setForm({ ...form, affects: event.target.checked ? [...new Set([...form.affects, "quantity"])] : form.affects.filter((item) => item !== "quantity") })} /> количество</label>
+          <label><input type="checkbox" checked={form.affects.includes("price")} onChange={(event) => setForm({ ...form, affects: event.target.checked ? [...new Set([...form.affects, "price"])] : form.affects.filter((item) => item !== "price") })} /> цена</label>
         </div>
         <textarea className="h-40 w-full rounded border p-2 font-mono text-xs" value={form.condition} onChange={(event) => setForm({ ...form, condition: event.target.value })} />
         <div className="flex gap-2">
           <button type="button" className="rounded bg-neutral-900 px-3 py-1 text-sm text-white" onClick={submitForm}>
-            {editing ? "Сохранить" : "Создать draft"}
+            {editing ? "Сохранить" : "Создать черновик"}
           </button>
           {editing && (
             <button type="button" className="rounded border px-3 py-1 text-sm" onClick={() => { setEditing(null); setForm(EMPTY_FORM); }}>
@@ -405,7 +419,7 @@ export function RulesBoard({ initialRules, initialSnapshots, initialActive }: Pr
               </label>
             </li>
           ))}
-          {drafts.length === 0 && <li className="text-neutral-500">Нет draft-правил.</li>}
+          {drafts.length === 0 && <li className="text-neutral-500">Нет черновых правил.</li>}
         </ul>
         <label className="text-sm">
           <input type="checkbox" checked={confirmPublish} onChange={(event) => setConfirmPublish(event.target.checked)} /> Подтверждаю публикацию выбранных правил

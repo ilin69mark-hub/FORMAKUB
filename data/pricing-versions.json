@@ -1,0 +1,466 @@
+[
+  {
+    "id": "price-demo-2026-01",
+    "label": "Импорт src/content/* (PRICING demo-2026-01)",
+    "status": "published",
+    "snapshot": [
+      {
+        "priceItemId": "kitchen.baseCost",
+        "amount": 12000
+      },
+      {
+        "priceItemId": "kitchen.shelf",
+        "amount": 1100
+      },
+      {
+        "priceItemId": "kitchen.sidePanel",
+        "amount": 4800
+      },
+      {
+        "priceItemId": "kitchen.sinkCutout",
+        "amount": 3800
+      },
+      {
+        "priceItemId": "kitchen.bottleRack",
+        "amount": 5000
+      },
+      {
+        "priceItemId": "kitchen.hobCutout",
+        "amount": 2800
+      },
+      {
+        "priceItemId": "kitchen.ovenNiches",
+        "amount": 2200
+      },
+      {
+        "priceItemId": "kitchen.hingePerDoor",
+        "amount": 390
+      },
+      {
+        "priceItemId": "kitchen.softClosePerDoor",
+        "amount": 460
+      },
+      {
+        "priceItemId": "kitchen.pushToOpenPerDoor",
+        "amount": 1350
+      },
+      {
+        "priceItemId": "kitchen.drawerSlide",
+        "amount": 1900
+      },
+      {
+        "priceItemId": "kitchen.drawerSoftClose",
+        "amount": 650
+      },
+      {
+        "priceItemId": "wardrobe.baseCost",
+        "amount": 9000
+      },
+      {
+        "priceItemId": "wardrobe.plinthPerMeter",
+        "amount": 1600
+      },
+      {
+        "priceItemId": "wardrobe.shelf",
+        "amount": 1150
+      },
+      {
+        "priceItemId": "wardrobe.rod",
+        "amount": 2400
+      },
+      {
+        "priceItemId": "wardrobe.drawer",
+        "amount": 6200
+      },
+      {
+        "priceItemId": "wardrobe.drawerSoftClose",
+        "amount": 650
+      },
+      {
+        "priceItemId": "wardrobe.ledPerSection",
+        "amount": 3800
+      },
+      {
+        "priceItemId": "wardrobe.hingePerDoor",
+        "amount": 390
+      },
+      {
+        "priceItemId": "wardrobe.softClosePerDoor",
+        "amount": 460
+      },
+      {
+        "priceItemId": "wardrobe.pushToOpenPerDoor",
+        "amount": 1350
+      },
+      {
+        "priceItemId": "wardrobe.edgePvc04",
+        "amount": 5
+      },
+      {
+        "priceItemId": "wardrobe.edgePvc1",
+        "amount": 15
+      },
+      {
+        "priceItemId": "wardrobe.edgePvc2",
+        "amount": 30
+      },
+      {
+        "priceItemId": "catalog.body.ldsp.ratePerSqm",
+        "amount": 5200
+      },
+      {
+        "priceItemId": "catalog.facade.ldsp.ratePerSqm",
+        "amount": 5600
+      },
+      {
+        "priceItemId": "catalog.facade.mdf.ratePerSqm",
+        "amount": 8400
+      },
+      {
+        "priceItemId": "catalog.facade.mdf_pvc.ratePerSqm",
+        "amount": 8400
+      },
+      {
+        "priceItemId": "catalog.facadeStyle.flat.multiplier",
+        "amount": 1
+      },
+      {
+        "priceItemId": "catalog.facadeStyle.shaker.multiplier",
+        "amount": 1.16
+      },
+      {
+        "priceItemId": "catalog.facadeStyle.handleless.multiplier",
+        "amount": 1.08
+      },
+      {
+        "priceItemId": "catalog.handle.bar.rate",
+        "amount": 780
+      },
+      {
+        "priceItemId": "catalog.handle.knob.rate",
+        "amount": 560
+      },
+      {
+        "priceItemId": "catalog.handle.profile.rate",
+        "amount": 1450
+      },
+      {
+        "priceItemId": "catalog.handle.none.rate",
+        "amount": 0
+      },
+      {
+        "priceItemId": "catalog.countertop.ldsp_hpl.ratePerLinearMeter",
+        "amount": 9500
+      },
+      {
+        "priceItemId": "catalog.countertop.compact_hpl.ratePerLinearMeter",
+        "amount": 9500
+      },
+      {
+        "priceItemId": "catalog.countertop.acrylic.ratePerLinearMeter",
+        "amount": 16800
+      },
+      {
+        "priceItemId": "catalog.countertop.quartz.ratePerLinearMeter",
+        "amount": 22400
+      },
+      {
+        "priceItemId": "catalog.countertop.porcelain.ratePerLinearMeter",
+        "amount": 29400
+      },
+      {
+        "priceItemId": "catalog.countertop.solid_wood.ratePerLinearMeter",
+        "amount": 29400
+      },
+      {
+        "priceItemId": "catalog.plinth.ldsp.ratePerMeter",
+        "amount": 1600
+      },
+      {
+        "priceItemId": "catalog.plinth.mdf.ratePerMeter",
+        "amount": 2200
+      },
+      {
+        "priceItemId": "catalog.plinth.plastic.ratePerMeter",
+        "amount": 2600
+      },
+      {
+        "priceItemId": "catalog.plinth.aluminum.ratePerMeter",
+        "amount": 4400
+      },
+      {
+        "priceItemId": "catalog.plinth.stainless.ratePerMeter",
+        "amount": 6200
+      },
+      {
+        "priceItemId": "catalog.support.standard.legPrice",
+        "amount": 420
+      },
+      {
+        "priceItemId": "catalog.support.standard.clipPrice",
+        "amount": 60
+      },
+      {
+        "priceItemId": "catalog.support.standard.screwPrice",
+        "amount": 9
+      },
+      {
+        "priceItemId": "catalog.support.standard.anchorPrice",
+        "amount": 350
+      },
+      {
+        "priceItemId": "catalog.support.heavy.legPrice",
+        "amount": 690
+      },
+      {
+        "priceItemId": "catalog.support.heavy.clipPrice",
+        "amount": 65
+      },
+      {
+        "priceItemId": "catalog.support.heavy.screwPrice",
+        "amount": 12
+      },
+      {
+        "priceItemId": "catalog.support.heavy.anchorPrice",
+        "amount": 400
+      },
+      {
+        "priceItemId": "lighting.profile.surface",
+        "amount": 620
+      },
+      {
+        "priceItemId": "lighting.profile.recessed",
+        "amount": 760
+      },
+      {
+        "priceItemId": "lighting.profile.corner",
+        "amount": 690
+      },
+      {
+        "priceItemId": "lighting.diffuser.clear",
+        "amount": 420
+      },
+      {
+        "priceItemId": "lighting.diffuser.frosted",
+        "amount": 540
+      },
+      {
+        "priceItemId": "lighting.control.switch",
+        "amount": 780
+      },
+      {
+        "priceItemId": "lighting.control.sensor",
+        "amount": 1650
+      },
+      {
+        "priceItemId": "lighting.control.dimmer",
+        "amount": 2300
+      },
+      {
+        "priceItemId": "lighting.psu.20",
+        "amount": 950
+      },
+      {
+        "priceItemId": "lighting.psu.30",
+        "amount": 1250
+      },
+      {
+        "priceItemId": "lighting.psu.60",
+        "amount": 1650
+      },
+      {
+        "priceItemId": "lighting.psu.100",
+        "amount": 2100
+      },
+      {
+        "priceItemId": "lighting.psu.150",
+        "amount": 2650
+      },
+      {
+        "priceItemId": "lighting.psu.200",
+        "amount": 3400
+      },
+      {
+        "priceItemId": "lighting.psu.300",
+        "amount": 4300
+      },
+      {
+        "priceItemId": "lighting.psu.400",
+        "amount": 5600
+      },
+      {
+        "priceItemId": "lighting.strip.led-24v-4w8",
+        "amount": 780
+      },
+      {
+        "priceItemId": "lighting.strip.led-24v-9w6",
+        "amount": 1150
+      },
+      {
+        "priceItemId": "lighting.strip.led-24v-14w4",
+        "amount": 1500
+      },
+      {
+        "priceItemId": "lighting.strip.led-24v-19w2",
+        "amount": 1900
+      },
+      {
+        "priceItemId": "lighting.strip.led-12v-4w8",
+        "amount": 740
+      },
+      {
+        "priceItemId": "lighting.strip.led-12v-9w6",
+        "amount": 1100
+      },
+      {
+        "priceItemId": "lighting.strip.led-12v-14w4",
+        "amount": 1450
+      },
+      {
+        "priceItemId": "lighting.strip.led-12v-19w2",
+        "amount": 1850
+      },
+      {
+        "priceItemId": "lighting.endCap",
+        "amount": 110
+      },
+      {
+        "priceItemId": "lighting.connector",
+        "amount": 260
+      },
+      {
+        "priceItemId": "lighting.install",
+        "amount": 450
+      },
+      {
+        "priceItemId": "kitchen.module.base.basePrice",
+        "amount": 8200
+      },
+      {
+        "priceItemId": "kitchen.module.sink.basePrice",
+        "amount": 11400
+      },
+      {
+        "priceItemId": "kitchen.module.hob.basePrice",
+        "amount": 10400
+      },
+      {
+        "priceItemId": "kitchen.module.drawers.basePrice",
+        "amount": 12100
+      },
+      {
+        "priceItemId": "kitchen.module.wall.basePrice",
+        "amount": 6800
+      },
+      {
+        "priceItemId": "kitchen.module.tall.basePrice",
+        "amount": 15800
+      },
+      {
+        "priceItemId": "kitchen.module.oven.basePrice",
+        "amount": 14600
+      },
+      {
+        "priceItemId": "kitchen.module.bottle.basePrice",
+        "amount": 5000
+      }
+    ],
+    "rules": {
+      "rounding": 100,
+      "minOrder": 45000,
+      "complexityPerExtraModule": 0.02,
+      "complexityMax": 1.12,
+      "bodyFactor": 1.15,
+      "bodyDepthReference": 60
+    },
+    "promos": [
+      {
+        "code": "DEMO10",
+        "title": "10% на кухню",
+        "description": "Демонстрационный промокод на кухонный гарнитур от 120 000 ₽.",
+        "type": "percent",
+        "value": 10,
+        "minSubtotal": 120000,
+        "maxDiscount": 30000,
+        "appliesTo": [
+          "kitchen"
+        ],
+        "active": true,
+        "demo": true
+      },
+      {
+        "code": "WARDROBE7",
+        "title": "7% на шкаф",
+        "description": "Демонстрационный промокод на корпусный шкаф от 70 000 ₽.",
+        "type": "percent",
+        "value": 7,
+        "minSubtotal": 70000,
+        "maxDiscount": 18000,
+        "appliesTo": [
+          "wardrobe"
+        ],
+        "active": true,
+        "demo": true
+      },
+      {
+        "code": "DEMO5000",
+        "title": "5 000 ₽ на проект",
+        "description": "Демонстрационная фиксированная скидка на заказ от 90 000 ₽.",
+        "type": "fixed",
+        "value": 5000,
+        "minSubtotal": 90000,
+        "appliesTo": "all",
+        "active": true,
+        "demo": true
+      }
+    ],
+    "signedAdjustments": [
+      {
+        "key": "plinth:ldsp:pvc2",
+        "amount": 0
+      },
+      {
+        "key": "plinth:ldsp:pvc04",
+        "amount": -120
+      },
+      {
+        "key": "plinth:mdf:paint",
+        "amount": 700
+      },
+      {
+        "key": "plinth:mdf:film",
+        "amount": 250
+      },
+      {
+        "key": "plinth:plastic:mat",
+        "amount": 0
+      },
+      {
+        "key": "plinth:plastic:gloss",
+        "amount": 200
+      },
+      {
+        "key": "plinth:aluminum:anodized",
+        "amount": 0
+      },
+      {
+        "key": "plinth:aluminum:powder",
+        "amount": 350
+      },
+      {
+        "key": "plinth:stainless:brushed",
+        "amount": 0
+      },
+      {
+        "key": "plinth:stainless:mirror",
+        "amount": 600
+      }
+    ],
+    "baseSchema": 2,
+    "publishedSeq": 1,
+    "createdAt": "2026-11-12T09:52:06.176Z",
+    "createdBy": "stage8-block1",
+    "publishedAt": "2026-11-12T09:52:06.181Z",
+    "publishedBy": "stage8-block1"
+  }
+]

@@ -9,6 +9,7 @@ import {
   HANDLES,
   KITCHEN_MODULES,
 } from "@/content/catalog";
+import { isFacadeOnlyAppliance } from "@/lib/configurator/appliances";
 import {
   LED_CONTROLS,
   LED_CONNECTOR_PRICE,
@@ -20,6 +21,7 @@ import {
   LED_STRIPS,
 } from "@/content/lighting";
 import { PLINTH_MATERIALS } from "@/content/plinth";
+import { PRODUCTION_ALL, PRODUCTION_MARGIN_PERCENT } from "@/content/production";
 import { PROMOS, PRICING } from "@/content/pricing";
 import { SUPPORT_SYSTEMS } from "@/content/supports";
 
@@ -99,6 +101,15 @@ const LEGACY_IMPORT_EXCLUDED_IDS = new Set([
   "catalog.facade.veneer.ratePerSqm",
   "catalog.facade.glass.ratePerSqm",
   "catalog.facade.solid.ratePerSqm",
+  /*
+   * Снятые материалы CFG-12 (столешницы и цоколь): остаются в исторических
+   * версиях для старых проектов, но источника суммы в текущем content уже
+   * нет — сумма берётся из ранее опубликованного снимка.
+   */
+  "catalog.countertop.ldsp_hpl.ratePerLinearMeter",
+  "catalog.countertop.solid_wood.ratePerLinearMeter",
+  "catalog.plinth.aluminum.ratePerMeter",
+  "catalog.plinth.stainless.ratePerMeter",
 ]);
 
 function legacySnapshotAmount(
@@ -180,6 +191,7 @@ const PRICING_SPEC: Record<
     bottleRack: { unit: "RUB", label: "Бутылочница" },
     hobCutout: { unit: "RUB", label: "Вырез под варочную" },
     ovenNiches: { unit: "RUB", label: "Ниши под технику" },
+    ovenReinforcement: { unit: "RUB", label: "Усиление под духовой шкаф" },
     hingePerDoor: { unit: "RUB_PER_PCS", label: "Петля (кухня)" },
     softClosePerDoor: { unit: "RUB_PER_PCS", label: "Доводчик (кухня)" },
     pushToOpenPerDoor: { unit: "RUB_PER_PCS", label: "Push-to-open (кухня)" },
@@ -253,7 +265,9 @@ function buildSignedAdjustments(): Array<{ key: string; amount: number }> {
   );
 }
 
-export function buildImportSpec(): BuiltSpec {
+export function buildImportSpec(
+  options: { includeProduction?: boolean } = {},
+): BuiltSpec {
   const entries: SpecEntry[] = [];
   const excluded: ExcludedEntry[] = [];
   const ids = new Set<string>();
@@ -502,8 +516,18 @@ export function buildImportSpec(): BuiltSpec {
   });
 
   // ── basePrice пресетов (§4 №111–118) ──
+  /*
+   * Пресеты без тарифа (basePrice = 0) не попадают в реестр: ставка 0 ₽ не
+   * является ценой. Сейчас все пресеты тарифицированы (включая Г-образные
+   * углы), фильтр остаётся защитой от недозаполненных данных.
+   */
   for (const key of Object.keys(KITCHEN_MODULES)) {
     const preset = KITCHEN_MODULES[key as keyof typeof KITCHEN_MODULES];
+    /*
+     * basePrice = 0 не является ценой, но facade-only технике нужен
+     * стабильный priceRef для контракта расчёта.
+     */
+    if (preset.basePrice <= 0 && !isFacadeOnlyAppliance(key)) continue;
     push({
       id: `kitchen.module.${key}.basePrice`,
       scope: "kitchen",
@@ -521,6 +545,22 @@ export function buildImportSpec(): BuiltSpec {
       sourceRef: `src/content/pricing.ts:PROMOS.${promo.code}`,
       reason: REASON_PROMO,
     });
+  }
+
+  // ── Производственный блок v2 (P-V2-SEED) ──
+  if (options.includeProduction) {
+    for (const item of PRODUCTION_ALL) {
+      push({
+        id: item.id,
+        scope: "shared",
+        label: item.label,
+        unit: item.unit,
+        usage: "used",
+        editable: true,
+        sourceRef: `src/content/production.ts:PRODUCTION_ALL.${item.id}`,
+        value: item.value,
+      });
+    }
   }
 
   return { entries, excluded };
@@ -619,8 +659,10 @@ interface ImportOutcome {
 }
 export async function importPriceItems(
   actor: ActorContext,
+  options: { engineVersion?: 1 | 2 } = {},
 ): Promise<PriceItemImportReport> {
-  const spec = buildImportSpec();
+  const engineVersion = options.engineVersion ?? 1;
+  const spec = buildImportSpec({ includeProduction: engineVersion === 2 });
   const specById = new Map(spec.entries.map((entry) => [entry.id, entry]));
   const specByRef = new Map(spec.entries.map((entry) => [entry.sourceRef, entry]));
 
@@ -790,13 +832,19 @@ export async function importPriceItems(
             snapshot: snapshotItems,
             rules: {
               rounding: PRICING.rounding,
-              minOrder: PRICING.minOrder,
+              minOrder: engineVersion === 2 ? 0 : PRICING.minOrder,
               complexityPerExtraModule:
-                PRICING.kitchen.complexityPerExtraModule,
-              complexityMax: PRICING.kitchen.complexityMax,
+                engineVersion === 2
+                  ? 0
+                  : PRICING.kitchen.complexityPerExtraModule,
+              complexityMax:
+                engineVersion === 2 ? 1 : PRICING.kitchen.complexityMax,
               bodyFactor: PRICING.wardrobe.bodyFactor,
               // §8.7: одно поле; kitchen/wardrobe совпадают (60).
               bodyDepthReference: PRICING.kitchen.bodyDepthReference,
+              ...(engineVersion === 2
+                ? { engineVersion: 2, marginPercent: PRODUCTION_MARGIN_PERCENT }
+                : {}),
             },
             signedAdjustments,
             promos: PROMOS.map((promo) => ({
@@ -823,6 +871,18 @@ export async function importPriceItems(
           ...current,
           snapshot: snapshotItems,
           signedAdjustments,
+          ...(engineVersion === 2
+            ? {
+                rules: {
+                  ...current.rules,
+                  engineVersion: 2,
+                  marginPercent: PRODUCTION_MARGIN_PERCENT,
+                  minOrder: 0,
+                  complexityPerExtraModule: 0,
+                  complexityMax: 1,
+                },
+              }
+            : {}),
         });
         nextVersions = versions.map((version) =>
           version.id === target ? candidate : version,
@@ -920,6 +980,9 @@ function buildLinks(
 
   // Контентные пресеты (KITCHEN_MODULES): priceRef в источнике отсутствует.
   for (const key of Object.keys(KITCHEN_MODULES)) {
+    const preset = KITCHEN_MODULES[key as keyof typeof KITCHEN_MODULES];
+    // Пресеты без тарифа не получают PriceItem — и связи тоже.
+    if (preset.basePrice <= 0) continue;
     unresolved.push({
       preset: `kitchen:${key}`,
       reason:

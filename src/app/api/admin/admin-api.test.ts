@@ -23,6 +23,7 @@ import { GET as getParameters } from "./parameters/route";
 import { PATCH as patchParameter } from "./parameters/[id]/route";
 import { POST as publishVersion } from "./pricing-versions/[id]/publish/route";
 import { POST as archiveCatalogItem } from "./catalogs/[catalog]/items/[id]/archive/route";
+import { POST as returnToCalculation } from "./price-items/[id]/return-to-calculation/route";
 import { POST as recalculateProject } from "./projects/[id]/recalculate/route";
 
 const ADMIN: AdminSession = {
@@ -42,6 +43,14 @@ const VIEWER: AdminSession = {
   actorId: "viewer-1",
   role: "calc-viewer",
   permissions: [],
+};
+
+/** calc-admin без отдельно назначенного price.publish. */
+const WRITER: AdminSession = {
+  ...ADMIN,
+  id: "s-writer",
+  actorId: "writer-1",
+  permissions: ["price.write"],
 };
 
 let dir = "";
@@ -181,6 +190,39 @@ describe("CA-T-609 admin API guard", () => {
       params({ catalog: "hardware", id: "h1" }),
     );
     expect(response.status).toBe(403);
+  });
+
+  it("возврат с публикацией без price.publish → 403", async () => {
+    getCurrentSession.mockResolvedValue(WRITER);
+    const response = await returnToCalculation(
+      request("http://localhost/api/admin/price-items/p1/return-to-calculation", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          expectedUpdatedAt: "2026-01-01T00:00:00.000Z",
+          publish: true,
+          confirmed: true,
+        }),
+      }),
+      params({ id: "p1" }),
+    );
+    expect(response.status).toBe(403);
+  });
+
+  it("возврат с публикацией без подтверждения → 409", async () => {
+    getCurrentSession.mockResolvedValue(ADMIN);
+    const response = await returnToCalculation(
+      request("http://localhost/api/admin/price-items/p1/return-to-calculation", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          expectedUpdatedAt: "2026-01-01T00:00:00.000Z",
+          publish: true,
+        }),
+      }),
+      params({ id: "p1" }),
+    );
+    expect(response.status).toBe(409);
   });
 
   it("recalculate без Idempotency-Key → 400", async () => {

@@ -283,7 +283,7 @@ describe("TG-M1: расчёт скидки (F-PR-20)", () => {
 
   it("8. ограничение maxDiscount (cap 30 000 ₽) срабатывает", async () => {
     // Конфиг известен и проверен вручную в Block 5 (§2.2):
-    // Σ компонент 281 593 × 1.12 = 315 384.16 → round100 → subtotal 315 400.
+    // Σ компонент с опорами по таблице владельца → round100 → subtotal 316 300.
     const golden = GOLDEN_SCENARIOS.find((item) => item.name === "kitchen-promo-complexity");
     if (!golden) throw new Error("нет golden kitchen-promo-complexity");
     const config = { ...golden.config, promoCode: "DEMO10" } as KitchenConfig;
@@ -291,13 +291,13 @@ describe("TG-M1: расчёт скидки (F-PR-20)", () => {
     const b = calculateBreakdown(config, inputs);
     const subtotal = manualSubtotal(b);
 
-    expect(subtotal).toBe(315400); // подтверждено ручным расчётом Block 5
-    const uncapped = Math.round(((subtotal * 10) / 100) / 100) * 100; // 31 500
-    expect(uncapped).toBe(31500);
+    expect(subtotal).toBe(316300); // пересчитано после таблицы опор 2026-11-20
+    const uncapped = Math.round(((subtotal * 10) / 100) / 100) * 100; // 31 600
+    expect(uncapped).toBe(31600);
     expect(uncapped).toBeGreaterThan(30000);
 
     expect(b.discount).toBe(30000); // cap
-    expect(b.total).toBe(285400);
+    expect(b.total).toBe(286300);
     expect(b.promo).toMatchObject({ code: "DEMO10", valid: true, discount: 30000 });
   });
 

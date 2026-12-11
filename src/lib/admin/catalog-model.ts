@@ -210,6 +210,13 @@ export const KITCHEN_MODULE_GROUPS: readonly ModuleGroup[] = [
     kitchenTypes: ["hob"],
   },
   {
+    id: "hobOven",
+    label: "Варочная + духовка",
+    description:
+      "Стандартная секция 600 мм: вырез под панель, ниша под встроенный духовой шкаф, усиленный горизонт под ним; под духовкой — выдвижной ящик или глухой фасад.",
+    kitchenTypes: ["hobOven"],
+  },
+  {
     id: "drawers",
     label: "Модули с ящиками",
     description: "Блок выдвижных ящиков с направляющими.",
@@ -238,6 +245,13 @@ export const KITCHEN_MODULE_GROUPS: readonly ModuleGroup[] = [
     label: "Бутылочницы",
     description: "Отдельный узкий модуль и встроенная секция мойки.",
     kitchenTypes: ["bottle"],
+  },
+  {
+    id: "corner",
+    label: "Угловые модули",
+    description:
+      "Единый Г-образный корпус между двумя перпендикулярными стенами; вторая нога — конструктивное расширение без отдельного тарифа.",
+    kitchenTypes: ["corner", "wallCorner"],
   },
 ] as const;
 
@@ -514,6 +528,56 @@ const DRAWER_COMPONENTS: readonly ModuleComponent[] = [
   },
 ];
 
+/**
+ * «Варочная + духовка»: под духовкой выдвижной ящик (`hobOvenFill=drawer`,
+ * направляющие + доводчик + ручка) либо глухой неподвижный фасад без
+ * фурнитуры. Распашных створок и полок нет.
+ */
+const HOB_OVEN_FILL_COMPONENTS: readonly ModuleComponent[] = [
+  {
+    id: "hob-oven-drawer-slide",
+    label: "Направляющие ящика под духовкой",
+    relation: "conditional",
+    condition: "hobOvenFill = drawer",
+    quantitySource: "1 на модуль",
+    unit: "шт.",
+    priceItemIds: ["kitchen.drawerSlide"],
+    evidence: ENGINE_KITCHEN,
+  },
+  {
+    id: "hob-oven-drawer-soft-close",
+    label: "Доводчик ящика под духовкой",
+    relation: "conditional",
+    condition: "hobOvenFill = drawer и hinge = soft",
+    quantitySource: "1 на модуль",
+    unit: "шт.",
+    priceItemIds: ["kitchen.drawerSoftClose"],
+    evidence: ENGINE_KITCHEN,
+  },
+  {
+    id: "hob-oven-drawer-handle",
+    label: "Ручка фронта под духовкой",
+    relation: "conditional",
+    condition: "hobOvenFill = drawer и handle ≠ none",
+    quantitySource: "1 на модуль",
+    unit: "шт.",
+    priceItemIds: [],
+    priceReference: "catalog.handle.<handle>.rate",
+    catalog: { kind: "handle" },
+    evidence: ENGINE_KITCHEN,
+  },
+  {
+    id: "hob-oven-blank-front",
+    label: "Глухой фасад под духовкой",
+    relation: "conditional",
+    condition: "hobOvenFill = blank",
+    quantitySource: "1 на модуль; фурнитура не требуется",
+    unit: "шт.",
+    priceItemIds: [],
+    evidence: FACADE,
+  },
+];
+
 function kitchenComponents(
   type: string,
   extra: readonly ModuleComponent[] = [],
@@ -528,6 +592,15 @@ function kitchenComponents(
       FACADE_COMPONENT,
       HANDLE_COMPONENT,
       ...DRAWER_COMPONENTS,
+      SUPPORT_COMPONENT,
+      ...extra,
+    ];
+  }
+  if (type === "hobOven") {
+    return [
+      ...base,
+      FACADE_COMPONENT,
+      ...HOB_OVEN_FILL_COMPONENTS,
       SUPPORT_COMPONENT,
       ...extra,
     ];
@@ -596,6 +669,52 @@ const MODULE_EXTRAS: Record<string, readonly ModuleComponent[]> = {
       evidence: ENGINE_KITCHEN,
     },
   ],
+  /*
+   * «Варочная + духовой шкаф»: мебельная работа по встройке техники.
+   * Стоимость самой техники в расчёт кухни не входит.
+   */
+  hobOven: [
+    {
+      id: "hob-cutout",
+      label: "Вырез под варочную поверхность",
+      relation: "required",
+      condition: "Тип модуля hobOven",
+      quantitySource: "1 на модуль",
+      unit: "шт.",
+      priceItemIds: ["kitchen.hobCutout"],
+      evidence: ENGINE_KITCHEN,
+    },
+    {
+      id: "oven-niche",
+      label: "Ниша под духовой шкаф (без задней стенки)",
+      relation: "required",
+      condition: "Тип модуля hobOven",
+      quantitySource: "1 на модуль; техника не входит",
+      unit: "шт.",
+      priceItemIds: ["kitchen.ovenNiches"],
+      evidence: ENGINE_KITCHEN,
+    },
+    {
+      id: "oven-reinforcement",
+      label: "Усиленный горизонт под духовой шкаф",
+      relation: "required",
+      condition: "Тип модуля hobOven",
+      quantitySource: "1 на модуль; конфирматы вместо полкодержателей",
+      unit: "шт.",
+      priceItemIds: ["kitchen.ovenReinforcement"],
+      evidence: ENGINE_KITCHEN,
+    },
+    {
+      id: "vent-gap",
+      label: "Вентиляционный зазор над духовкой",
+      relation: "required",
+      condition: "Тип модуля hobOven",
+      quantitySource: "Конструктивно: 20–40 мм, отдельно не тарифицируется",
+      unit: "мм",
+      priceItemIds: [],
+      evidence: ENGINE_KITCHEN,
+    },
+  ],
   drawers: [],
   wall: [],
   tall: [],
@@ -621,11 +740,14 @@ const KITCHEN_TYPE_META: Record<
   base: { label: "Нижний шкаф", zone: "floor" },
   sink: { label: "Модуль под мойку", zone: "floor" },
   hob: { label: "Модуль под варочную панель", zone: "floor" },
+  hobOven: { label: "Варочная + духовка", zone: "floor" },
   drawers: { label: "Блок ящиков", zone: "floor" },
   wall: { label: "Верхний шкаф", zone: "upper" },
   tall: { label: "Пенал", zone: "floor" },
   oven: { label: "Пенал под технику", zone: "floor" },
   bottle: { label: "Бутылочница", zone: "floor" },
+  corner: { label: "Угловой модуль", zone: "floor" },
+  wallCorner: { label: "Угловой верхний модуль", zone: "upper" },
 };
 
 export const MODULE_COMPOSITION: readonly ModuleComposition[] = Object.entries(

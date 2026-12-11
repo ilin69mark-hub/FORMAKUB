@@ -61,7 +61,7 @@ describe("CA-T-306D source migration", () => {
     )!;
     expect(support.attrs).toMatchObject({
       edgeInsetCm: 4,
-      maxSpanCm: 60,
+      maxSpanCm: 72,
       source: "preliminary",
     });
     const strip = after.find(
