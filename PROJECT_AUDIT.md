@@ -1691,3 +1691,10 @@ Record of audit findings with evidence. Only findings proven in this repository 
 - Исправление: обе грани дна нижнего угла используют `addOrientedFace` с желаемой нормалью `{0,0,-1}`. Для стороны B дополнительно выровнены `bodySide`, внутренняя боковая полоса, `bodyEdgeBand` и `bodyBack`.
 - Геометрия, размеры, расчёт и материалы не менялись — только порядок вершин/ориентация нормалей.
 - Проверка: `tsc --noEmit` 0, `eslint .` чисто, полный serial `vitest` 1924 PASS / 4 skip, `npm run build` PASS, Docker-образ пересобран, `/api/health` 200.
+
+## Очистка рабочего дерева (2026-12-12)
+
+- Убраны untracked-артефакты прогонов, backups, локальные SQLite-файлы, lock-файлы, migration-копии и `geometry-qa-runs.json`. Перед удалением БД и бэкапы заархивированы вне репозитория.
+- Удалены пустой `PROMT.md` и отладочный `src/zz-debug.test.ts`.
+- `.gitignore` дополнен правилами для артефактов, бэкапов, локальных БД и временных файлов.
+- Проверка: `tsc --noEmit` 0, `eslint .` чисто, полный serial `vitest` 1923 PASS / 4 skip.

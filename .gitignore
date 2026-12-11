@@ -21,6 +21,18 @@ next-env.d.ts
 
 # Данные приложения отслеживаются (projects.json, leads.json, .gitkeep):
 # важно для восстановления и baseline-сравнений (CA-T-001, CA-RISK-015).
+# Локальные БД, бэкапы и артефакты прогонов не коммитятся.
+data/*.db
+data/*.db-shm
+data/*.db-wal
+data/*.lock
+data/backups/
+data/.backup-*
+data/*.migrated-*
+data/geometry-qa-runs.json
+backups/
+artifacts/
+artifacts-*
 
 # Локальные одноразовые ключи/реалм для dev-Keycloak
 .local/

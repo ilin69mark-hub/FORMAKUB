@@ -2151,3 +2151,13 @@ Production-код, тесты, конфигурация и структура п
 | UPPER-MEZZANINE-INHERIT | **DONE** | Новый верхний шкаф наследует действующую глубину антресоли; массовое включение синхронизировано |
 | CORNER-SIDE-B-WINDING | **DONE** | Дно и боковины стороны B угла получили согласованный обход вершин; серое дно исправлено |
 | VERIFY | **DONE** | `tsc`, `eslint`, полный `vitest` 1924 PASS / 4 skip, `next build`, Docker health 200 |
+
+### CLEANUP-2026-12-12: локальный мусор и артефакты
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| CL-ART | Артефакты прогонов | **DONE** | `artifacts/` и `artifacts-*` вынесены из репозитория |
+| CL-BACKUP | Бэкапы и БД | **DONE** | `backups/`, `data/backups/`, `.backup-*`, `formakub.db*`, `.lock`, migration-копии и `geometry-qa-runs.json` убраны из рабочего дерева; архив сохранён вне репозитория |
+| CL-TRACKED | Отладочный мусор | **DONE** | Удалены пустой `PROMT.md` и `src/zz-debug.test.ts` |
+| CL-IGNORE | `.gitignore` | **DONE** | Добавлены правила для артефактов, бэкапов, локальных БД, lock-файлов и migration-копий |
+| CL-VERIFY | Проверка | **DONE** | `tsc` 0, `eslint` чисто, `vitest` 184 файла / 1923 PASS, 4 skip |
