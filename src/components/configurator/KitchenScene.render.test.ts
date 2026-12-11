@@ -344,6 +344,26 @@ describe("KitchenScene — фасад по стене угловой кухни"
     expect(markup).not.toContain("NaN");
   });
 
+  it("ручка ПММ с bar стоит по центру фасада", () => {
+    const config = normalizeKitchen({
+      ...defaultKitchen(),
+      handle: "bar",
+      underCabinetLighting: false,
+      promoCode: "",
+      sidePanels: 0,
+      modules: [makeKitchenModule("dishwasher", { id: "dw", width: 60 })],
+    });
+    const markup = renderToStaticMarkup(
+      createElement(KitchenScene, { config } as never),
+    );
+    const bar = markup.match(/<line[^>]*stroke="#9a7a4f"[^>]*>/)?.[0];
+    expect(bar).toBeTruthy();
+    const x1 = Number(bar!.match(/x1="([\d.]+)"/)?.[1]);
+    const x2 = Number(bar!.match(/x2="([\d.]+)"/)?.[1]);
+    // MARGIN 60 + половина фасада 60/2 = 90 см.
+    expect((x1 + x2) / 2).toBeCloseTo(90, 1);
+  });
+
   it("антресоль рендерится над верхним шкафом", () => {
     const config = normalizeKitchen({
       ...defaultKitchen(),

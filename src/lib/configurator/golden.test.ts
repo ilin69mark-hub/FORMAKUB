@@ -63,7 +63,7 @@ describe("CA-T-305: golden kitchen/wardrobe", () => {
     expect(SUPPORTED_SCHEMA_VERSION).toBe(2);
     expect(BUILD_CALC_VERSION).toBe("calc-2026.11.2");
     // До CA-T-306 Engine использует content-прайс этой демо-версии, не production PriceVersion.
-    expect(PRICING.version).toBe("demo-2026-04");
+    expect(PRICING.version).toBe("demo-2026-05");
     for (const item of GOLDEN_SCENARIOS) {
       expect(item.config.version).toBe(1); // версия структуры config, не schemaVersion записи
     }

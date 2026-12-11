@@ -14,7 +14,7 @@ export interface PromoDefinition {
 }
 
 export const PRICING = {
-  version: "demo-2026-04",
+  version: "demo-2026-05",
   currency: "RUB" as const,
   rounding: 100,
   minOrder: 45000,

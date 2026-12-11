@@ -8,6 +8,7 @@
  *    слева (для мойки: 1 створка — справа, 2 — справа/слева, 3 —
  *    справа/слева/слева);
  *  - бутылочница — по центру;
+ *  - ПММ — по центру фасада, у верхней кромки;
  *  - пенал и техника — вертикальная ручка, 4 см от левого края, центр по
  *    толщине столешницы;
  *  - верхний ряд — горизонтальная ручка у нижней кромки, чередование по
@@ -53,6 +54,14 @@ export function lowerDoorAnchor(
 
 /** Бутылочница: по центру, верхний отступ как у ящиков. */
 export function bottleAnchor(): HandleAnchor {
+  return { align: "center", edge: "top", insetCm: HANDLE_SIDE_INSET_CM };
+}
+
+/**
+ * ПММ: ручка по центру фасада, у верхней кромки.
+ * Высота — общая линия нижнего ряда (`HANDLE_EDGE_OFFSET_CM`), не меняется.
+ */
+export function dishwasherAnchor(): HandleAnchor {
   return { align: "center", edge: "top", insetCm: HANDLE_SIDE_INSET_CM };
 }
 

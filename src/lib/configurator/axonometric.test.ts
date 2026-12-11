@@ -2116,6 +2116,39 @@ describe("соответствие видов: верхний ряд", () => {
   });
 });
 
+describe("ручка ПММ", () => {
+  it("bar по центру фасада, высота у верхней кромки не меняется", () => {
+    const scene = buildAxonometricScene(
+      config([
+        makeKitchenModule("dishwasher", {
+          id: "dw",
+          width: 60,
+          height: 85,
+          depth: 55.8,
+        }),
+      ]),
+    );
+    const handles = scene.faces.filter(
+      (face) => face.moduleId === "dw" && face.role === "handle",
+    );
+    expect(handles).toHaveLength(1);
+    const box = scene.modules.find((module) => module.id === "dw")!.modelBoxes[0];
+    const xs = handles[0].modelPoints.map((point) => point.x);
+    expect((Math.min(...xs) + Math.max(...xs)) / 2).toBeCloseTo(
+      (box.x0 + box.x1) / 2,
+      5,
+    );
+    const panel = scene.faces.find(
+      (face) => face.moduleId === "dw" && face.role === "panel",
+    )!;
+    const panelTop = Math.max(...panel.modelPoints.map((point) => point.z));
+    const zs = handles[0].modelPoints.map((point) => point.z);
+    // Скоба на линии нижнего ряда: 7,6 см от верхней кромки, толщина 1,1 см.
+    expect(Math.max(...zs)).toBeCloseTo(panelTop - 7.6, 5);
+    expect(Math.min(...zs)).toBeCloseTo(panelTop - 7.6 - 1.1, 5);
+  });
+});
+
 describe("опоры в 3D и выключенный цоколь", () => {
   const noPlinth = () =>
     normalizeKitchen({

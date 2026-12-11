@@ -5,6 +5,7 @@ import {
   HANDLE_SIDE_INSET_CM,
   HANDLE_VERTICAL_SHARE,
   bottleAnchor,
+  dishwasherAnchor,
   lowerDoorAnchor,
   tallAnchor,
   upperDoorAnchor,
@@ -35,6 +36,14 @@ describe("handle-placement: нижний ряд", () => {
   it("бутылочница — по центру", () => {
     expect(bottleAnchor().align).toBe("center");
     expect(bottleAnchor().edge).toBe("top");
+  });
+
+  it("ПММ — по центру фасада, у верхней кромки", () => {
+    expect(dishwasherAnchor()).toEqual({
+      align: "center",
+      edge: "top",
+      insetCm: HANDLE_SIDE_INSET_CM,
+    });
   });
 
   it("пенал — вертикально, 4 см от левого края", () => {

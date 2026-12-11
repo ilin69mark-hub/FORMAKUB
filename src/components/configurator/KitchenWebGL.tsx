@@ -444,11 +444,15 @@ const KitchenRoom = memo(function KitchenRoom({
         metalness: 0,
         envMapIntensity: 0.2,
       }),
-      ceiling: new THREE.MeshStandardMaterial({
-        color: "#f4f1ea",
-        roughness: 0.95,
-        metalness: 0,
-        envMapIntensity: 0.15,
+      /*
+       * Натяжной потолок: ровное матовое полотно. StandardMaterial снизу
+       * получал земляной цвет hemisphere-света и тёмный низ environment,
+       * поэтому белый читался серым. Basic не зависит от света; HDR-белый
+       * компенсирует AgX в OutputPass, иначе #f7f6f2 выходит серым.
+       */
+      ceiling: new THREE.MeshBasicMaterial({
+        color: new THREE.Color(2.4, 2.36, 2.3),
+        toneMapped: false,
       }),
       skirting: new THREE.MeshStandardMaterial({
         color: "#efece5",

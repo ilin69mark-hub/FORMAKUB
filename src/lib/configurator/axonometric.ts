@@ -34,6 +34,7 @@ import {
   HANDLE_EDGE_OFFSET_CM,
   HANDLE_SIDE_INSET_CM,
   HANDLE_VERTICAL_SHARE,
+  dishwasherAnchor,
   lowerDoorAnchor,
   upperDoorAnchor,
 } from "./handle-placement";
@@ -2299,15 +2300,17 @@ export function buildAxonometricScene(
         const align =
           kind === "blank"
             ? undefined
-            : isTallModule
-              ? field.panels.length > 1
-                ? lowerDoorAnchor(panelIndex, field.panels.length).align
-                : pannalHandleAlign
-              : zone === "upper"
+            : module.type === "dishwasher"
+              ? dishwasherAnchor().align
+              : isTallModule
                 ? field.panels.length > 1
                   ? lowerDoorAnchor(panelIndex, field.panels.length).align
-                  : upperDoorAnchor(rowIndex).align
-                : lowerDoorAnchor(panelIndex, field.panels.length).align;
+                  : pannalHandleAlign
+                : zone === "upper"
+                  ? field.panels.length > 1
+                    ? lowerDoorAnchor(panelIndex, field.panels.length).align
+                    : upperDoorAnchor(rowIndex).align
+                  : lowerDoorAnchor(panelIndex, field.panels.length).align;
         panels.push({
           x: panel.xCm,
           y: panel.yCm,

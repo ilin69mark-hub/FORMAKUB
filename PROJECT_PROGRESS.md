@@ -1,5 +1,49 @@
 # PROJECT_PROGRESS
 
+## Stage 11 / Block 40 — РАСЧЁТ: ОПУБЛИКОВАНА ЦЕНА demo-2026-05 (2026-12-11)
+
+**Status: DONE.**
+
+- Симптом: в браузере «Не удалось рассчитать стоимость. Обновите страницу.». Live `POST /api/calculation-inputs` для кухни → 422 `CALCULATION_FAILED`: `Engine v2 input: нет PriceItem "v2.work.dishwasherInstall" (ПММ)`; шкаф считался (200).
+- Причина: релиз 10.12 добавил работы ПММ / стиральной машины / холодильника / мусорного механизма и 4 типа модулей, но активная SQLite-версия осталась `price-demo-2026-04` от 03.12: 238 позиций без этих 4 работ и пресеты без `dishwasher` / `washingMachine` / `underFridge` / `waste`. `price()` в v2 вызывался даже при `count = 0`, поэтому ломалась любая кухня.
+- Код: `PRICING.version` → `demo-2026-05`; `workCost()` в `v2/kitchen.ts` не запрашивает ставку при нулевом количестве (при `count > 0` — fail-closed); `v2.work.bracketInstall` добавлен в `LEGACY_IMPORT_EXCLUDED_IDS` (позиции нет в текущем content, сумма берётся из истории); live-publish добавляет все отсутствующие пресеты из `KITCHEN_MODULES` и проверяет 4 новых типа; golden-тест обновлён.
+- Данные: бэкап `VACUUM INTO /app/data/live-backup-20261211T180616.db`; импортировано 9 PriceItem; добавлены 4 пресета; опубликована `price-demo-2026-05` (seq 6, snapshot 247); `price-demo-2026-04` → superseded. Первый импорт упёрся в осиротевшую `v2.work.bracketInstall` — после исключения прошёл без конфликтов.
+- Проверка live: легаси-кухня `p0000000` → 200 / **223 800 ₽**; дефолтная кухня → 200 / **214 400 ₽**; dishwasher 40 300, washingMachine 40 300, underFridge 40 100, waste 39 200 (в `workLines` есть `dishwasherInstall` / `washingMachineInstall` / `fridgeInstall` / `wasteBinInstall`). Headless Chrome: `/configurator/kitchen` — 214 400 ₽, `/configurator/wardrobe` — 125 800 ₽, текста ошибки нет.
+- Тесты: `npx vitest run src/lib/configurator/v2 src/lib/admin/import.test.ts src/app/api/calculation-inputs` — 65 PASS; полный `npm run test` — 185 файлов / 1929 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS.
+- Docker-образ не пересобирался: расчёт исправлен данными в томе `formakub_app-data`; изменения кода (`workCost`, версия, исключение) вступят в силу при следующей сборке. Бэкап БД лежит в томе, отдельная копия — в temp; hard reload в браузере не требуется для данных, только для будущих чанков.
+
+## Stage 11 / Block 39 — БЕЛЫЙ МАТОВЫЙ ПОТОЛОК (2026-12-11)
+
+**Status: DONE.**
+
+- Причина: потолок был `MeshStandardMaterial` `#f4f1ea`. Его нижняя грань получает земляной цвет `HemisphereLight` (`#3a322a`), тёмный низ environment-карты и AgX в OutputPass — белый читался серым.
+- `KitchenWebGL` (`KitchenRoom`): потолок переведён на `MeshBasicMaterial` с HDR-белым `(2.4, 2.36, 2.3)` и `toneMapped:false`; после AgX выходит мягкий `#f7f6f2`, без бликов, env и теней. Стены, плинтус и остальные материалы не менялись.
+- Проверка: WebGL 3001 — потолок ровный светлый (`ceiling-hdr.png`); Docker `formakub-app` пересобран, 3000 отдаёт новую сборку (`docker-ceiling-hdr.png`); полный `vitest` 185 файлов / 1929 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS.
+- В браузере нужен hard reload, чтобы подхватить новый чанк.
+
+## Stage 11 / Block 38 — РУЧКА ПММ ПО ЦЕНТРУ (2026-12-11)
+
+**Status: DONE.**
+
+- Причина: ПММ — одиночная створка нижнего ряда, `lowerDoorAnchor(0,1)` даёт `right`; в 2D спецветка `isFacadeOnlyAppliance` жёстко ставила `rowStart ? "right" : "left"`. Ручка уезжала к правому краю.
+- `handle-placement.ts`: `dishwasherAnchor()` → `center`, `edge: "top"`, `insetCm: 4`; высота прежняя — `HANDLE_EDGE_OFFSET_CM` (7,6 см).
+- 2D `KitchenScene`: спецветка техники и общий путь для `dishwasher` ставят `center`; 3D `axonometric`: `dishwasher` получает `center` до общего `lowerDoorAnchor`.
+- `bar`/`knob` центрируются в 2D и 3D; `profile` остаётся длинной канавкой на всю ширину двери (симметрична).
+- Тесты: `handle-placement.test` — anchor; `KitchenScene.render.test` — bar ПММ `142.95…156.95`, центр 149.95 при фасаде 120–180; `axonometric.test` — центр ручки = центру корпуса, верх 7,6 см, толщина 1,1 см.
+- Проверка: полный `vitest` 185 файлов / 1929 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS; Docker `formakub-app` пересобран, 3000 отдаёт новую сборку; скриншоты `docker-dw-2d-crop.png`, `docker-dw-3d-left.png`.
+
+## Stage 11 / Block 37 — ВОЛОКНО НЕ РВЁТСЯ ВНУТРИ СТВОРКИ И БОКОВИНЫ (2026-12-11)
+
+**Status: DONE.**
+
+- Причина: пенал — один корпус и одна створка, но и фасад, и боковина используют мировые UV (`threeAdapter.ts`, `uvFor`), а небесшовные карты тайлились с `RepeatWrapping`: Lamplit — тайл 2 м, процедурные — 1 м. Плюс `texture.center=(0.5,0.5)` при `rotation=0` сдвигал границу на полтайла. Шов 150/200 см попадал внутрь верхней дверцы над СВЧ и боковины, читался как вторая деталь.
+- `materialTextures.ts`: Lamplit repeat `0.36` (≈278 см) по X/Y — больше максимальной высоты пенала 277 см, поэтому граница тайла не попадает в деталь; пропорции сохранены.
+- `threeAdapter.ts`: `textureRepeat` для процедурных фасада/корпуса/цоколя тоже `[0.36,0.36]`; добавлен `textureMirrored` — для небесшовных карт `MirroredRepeatWrapping` (цвет, normal/roughness и derived normal), бесшовный ambientCG Wood066 не зеркалится.
+- `threeMaterials.ts`: `makeTexture`/`loadPbrTexture`/`configureRepeat` принимают repeat/mirror, кеши ключей учитывают режим; `textureCenterFor` — center `(0,0)` без поворота, `(0.5,0.5)` только для поворота (пол).
+- Тесты: `textureTiling.test` — зеркало только для небесшовных, center без поворота 0; `materialTextures.test` — repeat 0.36 и `seamless` у Wood066; `threeAdapter.test` — зеркало фасад/корпус, пол/плитка нет, repeat 0.36.
+- Проверка: полный `vitest` 185 файлов / 1926 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS; WebGL 3001 — пенал 220 + СВЧ с фото 3025PR и процедурным декором, шва внутри верхней дверцы и боковины нет; скриншоты в temp: `after-photo-penal.png`, `after-procedural-penal.png`, `default-photo-full.png`, `default-procedural-full.png`.
+- Docker: образ `formakub-app` пересобран, контейнер `formakub-app-1` перезапущен; `localhost:3000` отдаёт новую сборку (`docker-photo-full.png`, `docker-procedural-full.png`); в браузере нужен hard reload, иначе старые чанки.
+
 ## Stage 11 / Block 36 — ТЁМНЫЙ ЗАЗОР ФАСАД — ТЕХНИКА В ПЕНАЛЕ (2026-12-08)
 
 **Status: DONE.**

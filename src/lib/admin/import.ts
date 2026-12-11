@@ -110,6 +110,12 @@ const LEGACY_IMPORT_EXCLUDED_IDS = new Set([
   "catalog.countertop.solid_wood.ratePerLinearMeter",
   "catalog.plinth.aluminum.ratePerMeter",
   "catalog.plinth.stainless.ratePerMeter",
+  /*
+   * Позиция осталась в хранилище исторических публикаций, но в текущем
+   * content её больше нет (работы по уголкам столешницы считаются иначе).
+   * Сумма сохраняется из ранее опубликованного снимка; на расчёт не влияет.
+   */
+  "v2.work.bracketInstall",
 ]);
 
 function legacySnapshotAmount(

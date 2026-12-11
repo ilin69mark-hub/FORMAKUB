@@ -1,6 +1,7 @@
 import * as THREE from "three";
 
 import type { ThreeMaterialSpec, ThreePattern } from "./threeAdapter";
+import { textureCenterFor } from "./textureTiling";
 
 const TEXTURE_SIZE = 512;
 /** Рабочий размер производной normal-карты: деталь есть, загрузка быстрая. */
@@ -119,14 +120,21 @@ const pbrTextures = new Map<string, THREE.Texture>();
 function makeTexture(
   pattern: ThreePattern,
   variant: "color" | "bump",
+  mirrored = false,
+  repeat: [number, number] = [1, 1],
 ): THREE.CanvasTexture {
-  const key = `${pattern}:${variant}`;
+  const key = `${pattern}:${variant}:${mirrored ? "mirror" : "repeat"}:${repeat[0]}x${repeat[1]}`;
   const cached = proceduralTextures.get(key);
   if (cached) return cached;
   const canvas = drawPattern(pattern, variant);
   const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
+  texture.wrapS = mirrored
+    ? THREE.MirroredRepeatWrapping
+    : THREE.RepeatWrapping;
+  texture.wrapT = mirrored
+    ? THREE.MirroredRepeatWrapping
+    : THREE.RepeatWrapping;
+  texture.repeat.set(repeat[0], repeat[1]);
   texture.anisotropy = 16;
   if (variant === "color") texture.colorSpace = THREE.SRGBColorSpace;
   texture.userData.persistent = true;
@@ -139,20 +147,27 @@ export interface CreatedMaterial {
   textures: THREE.Texture[];
 }
 
+function wrapFor(mirrored: boolean): THREE.Wrapping {
+  return mirrored ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping;
+}
+
 function loadPbrTexture(
   url: string,
   colorSpace: THREE.ColorSpace = THREE.NoColorSpace,
   repeat: [number, number] = [1, 1],
   rotationDeg = 0,
+  mirrored = false,
 ): THREE.Texture {
-  const key = `${url}|${colorSpace}|${repeat[0]}x${repeat[1]}|${rotationDeg}`;
+  const key = `${url}|${colorSpace}|${repeat[0]}x${repeat[1]}|${rotationDeg}|${mirrored ? "m" : "r"}`;
   const cached = pbrTextures.get(key);
   if (cached) return cached;
   const texture = new THREE.TextureLoader().load(url);
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
+  const wrap = wrapFor(mirrored);
+  texture.wrapS = wrap;
+  texture.wrapT = wrap;
   texture.repeat.set(repeat[0], repeat[1]);
-  texture.center.set(0.5, 0.5);
+  const [cx, cy] = textureCenterFor(rotationDeg);
+  texture.center.set(cx, cy);
   texture.rotation = (rotationDeg * Math.PI) / 180;
   texture.colorSpace = colorSpace;
   texture.anisotropy = 16;
@@ -165,11 +180,14 @@ function configureRepeat(
   texture: THREE.Texture,
   repeat: [number, number],
   rotationDeg: number,
+  mirrored = false,
 ) {
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
+  const wrap = wrapFor(mirrored);
+  texture.wrapS = wrap;
+  texture.wrapT = wrap;
   texture.repeat.set(repeat[0], repeat[1]);
-  texture.center.set(0.5, 0.5);
+  const [cx, cy] = textureCenterFor(rotationDeg);
+  texture.center.set(cx, cy);
   texture.rotation = (rotationDeg * Math.PI) / 180;
   texture.colorSpace = THREE.NoColorSpace;
   texture.anisotropy = 16;
@@ -248,9 +266,10 @@ function requestDerivedNormal(
   url: string,
   repeat: [number, number],
   rotationDeg: number,
+  mirrored: boolean,
   onReady: (texture: THREE.Texture) => void,
 ) {
-  const key = `derived|${url}|${repeat[0]}x${repeat[1]}|${rotationDeg}`;
+  const key = `derived|${url}|${repeat[0]}x${repeat[1]}|${rotationDeg}|${mirrored ? "m" : "r"}`;
   const cached = derivedNormals.get(key);
   if (cached) {
     if (cached.texture) onReady(cached.texture);
@@ -265,7 +284,7 @@ function requestDerivedNormal(
   image.onload = () => {
     const texture = normalFromImage(image);
     if (!texture) return;
-    configureRepeat(texture, repeat, rotationDeg);
+    configureRepeat(texture, repeat, rotationDeg, mirrored);
     entry.texture = texture;
     for (const callback of entry.callbacks) callback(texture);
     entry.callbacks = [];
@@ -333,11 +352,13 @@ export function createThreeMaterial(
   }
 
   if (spec.mapUrl) {
+    const mirrored = spec.textureMirrored === true;
     const map = loadPbrTexture(
       spec.mapUrl,
       THREE.SRGBColorSpace,
       spec.textureRepeat,
       spec.textureRotationDeg,
+      mirrored,
     );
     textures.push(map);
     params.map = map;
@@ -347,6 +368,7 @@ export function createThreeMaterial(
           THREE.NoColorSpace,
           spec.textureRepeat,
           spec.textureRotationDeg,
+          mirrored,
         )
       : null;
     const roughnessMap = spec.roughnessMapUrl
@@ -355,6 +377,7 @@ export function createThreeMaterial(
           THREE.NoColorSpace,
           spec.textureRepeat,
           spec.textureRotationDeg,
+          mirrored,
         )
       : null;
     if (normalMap) textures.push(normalMap);
@@ -375,6 +398,7 @@ export function createThreeMaterial(
         spec.mapUrl,
         spec.textureRepeat ?? [1, 1],
         spec.textureRotationDeg ?? 0,
+        mirrored,
         (derived) => {
           material.normalMap = derived;
           const scale = spec.normalScale ?? 0.35;
@@ -416,8 +440,21 @@ export function createThreeMaterial(
     return { material, textures };
   }
 
-  const colorMap = makeTexture(spec.pattern, "color");
-  const bumpMap = spec.bumpScale === 0 ? null : makeTexture(spec.pattern, "bump");
+  const colorMap = makeTexture(
+    spec.pattern,
+    "color",
+    spec.textureMirrored === true,
+    spec.textureRepeat,
+  );
+  const bumpMap =
+    spec.bumpScale === 0
+      ? null
+      : makeTexture(
+          spec.pattern,
+          "bump",
+          spec.textureMirrored === true,
+          spec.textureRepeat,
+        );
   textures.push(colorMap);
   if (bumpMap) textures.push(bumpMap);
   const bumpScale =

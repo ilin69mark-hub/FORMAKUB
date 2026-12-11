@@ -299,10 +299,57 @@ describe("Three.js geometry adapter", () => {
     expect(body.mapUrl).toBe("/textures/materials/wood066-color.jpg");
     expect(counter.mapUrl).toBe("/textures/materials/marble012-color.jpg");
     expect(facade.normalMapUrl).toBe("/textures/materials/wood066-normal.jpg");
+    // ambientCG Wood066 бесшовный — зеркалить не нужно.
+    expect(facade.textureMirrored).toBe(false);
+    expect(body.textureMirrored).toBe(false);
     // У мрамора roughness-map почти чёрная (среднее 0.05–0.11): как
     // множитель она делала столешницу зеркалом. Для столешниц используем
     // постоянную roughness, normal-map остаётся.
     expect(counter.roughnessMapUrl).toBeUndefined();
+  });
+
+  it("небесшовные карты фасада/корпуса зеркалятся, пол — нет", () => {
+    const base = kitchen([
+      makeKitchenModule("base", { id: "b", width: 60, height: 85, depth: 55.8 }),
+    ]);
+    const procedural = buildThreeKitchen({
+      ...base,
+      bodyFinish: "lamplit-101sm",
+      facadeMaterial: "mdf_pvc",
+      facadeFinish: "lmdf-101sm",
+    });
+    expect(
+      procedural.materials.find((material) => material.key === "facade")
+        ?.textureMirrored,
+    ).toBe(true);
+    expect(
+      procedural.materials.find((material) => material.key === "facade")
+        ?.textureRepeat,
+    ).toEqual([0.36, 0.36]);
+    expect(
+      procedural.materials.find((material) => material.key === "body")
+        ?.textureMirrored,
+    ).toBe(true);
+
+    const photo = buildThreeKitchen({
+      ...base,
+      bodyFinish: "lamplit-3025pr",
+      facadeMaterial: "mdf_pvc",
+      facadeFinish: "lmdf-3025pr",
+    });
+    expect(
+      photo.materials.find((material) => material.key === "facade")
+        ?.textureMirrored,
+    ).toBe(true);
+    expect(
+      photo.materials.find((material) => material.key === "body")
+        ?.textureMirrored,
+    ).toBe(true);
+    // Пол и плитка живут на своих тайлах — их не зеркалим.
+    expect(
+      photo.materials.find((material) => material.key === "floor")
+        ?.textureMirrored,
+    ).toBeUndefined();
   });
 
   it("пол получает текстуру ламината и поворот укладки", () => {

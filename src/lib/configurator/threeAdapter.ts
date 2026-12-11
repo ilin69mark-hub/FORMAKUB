@@ -43,6 +43,7 @@ import {
   isLamplitCountertopFinish,
   isLamplitWoodFinish,
 } from "./materialTextures";
+import { textureMirroredFor } from "./textureTiling";
 
 export type ThreePattern =
   | "wood"
@@ -94,6 +95,8 @@ export interface ThreeMaterialSpec {
   roughnessMapUrl?: string;
   textureRepeat?: [number, number];
   textureRotationDeg?: number;
+  /** Зеркальный тайлинг небесшовной карты: без разрыва волокна на шве. */
+  textureMirrored?: boolean;
 }
 
 export interface ThreeGeometryGroup {
@@ -850,12 +853,14 @@ export function buildThreeKitchen(
         : config.facadeMaterial === "glass"
           ? "glass"
           : "laminate",
+      textureMirrored: textureMirroredFor(look.texture?.seamless),
+      /* Процедурная карта: тайл 278 см — больше максимального пенала. */
+      textureRepeat: look.texture?.repeat ?? [0.36, 0.36],
       ...(look.texture
         ? {
             mapUrl: look.texture.mapUrl,
             normalMapUrl: look.texture.normalMapUrl,
             roughnessMapUrl: look.texture.roughnessMapUrl,
-            textureRepeat: look.texture.repeat,
             textureRotationDeg: look.texture.rotationDeg,
             ...(look.texture.normalMapUrl
               ? {}
@@ -931,12 +936,13 @@ export function buildThreeKitchen(
       clearcoatRoughness: 0.6,
       envMapIntensity: 0.8,
       specularIntensity: 0.5,
+      textureMirrored: textureMirroredFor(look.texture?.seamless),
+      textureRepeat: look.texture?.repeat ?? [0.36, 0.36],
       ...(look.texture
         ? {
             mapUrl: look.texture.mapUrl,
             normalMapUrl: look.texture.normalMapUrl,
             roughnessMapUrl: look.texture.roughnessMapUrl,
-            textureRepeat: look.texture.repeat,
             textureRotationDeg: look.texture.rotationDeg,
             ...(look.texture.normalMapUrl
               ? {}
@@ -1105,12 +1111,13 @@ export function buildThreeKitchen(
       roughness: 0.7,
       metalness: 0,
       pattern: plinthAppearance.wood ? "wood" : "matte",
+      textureMirrored: textureMirroredFor(plinthAppearance.texture?.seamless),
+      textureRepeat: plinthAppearance.texture?.repeat ?? [0.36, 0.36],
       ...(plinthAppearance.texture
         ? {
             mapUrl: plinthAppearance.texture.mapUrl,
             normalMapUrl: plinthAppearance.texture.normalMapUrl,
             roughnessMapUrl: plinthAppearance.texture.roughnessMapUrl,
-            textureRepeat: plinthAppearance.texture.repeat,
             textureRotationDeg: plinthAppearance.texture.rotationDeg,
           }
         : {}),

@@ -52,16 +52,16 @@ describe.skipIf(!enabled)("live-publish v2", () => {
 
     const report = await importPriceItems(actor, { engineVersion: 2 });
 
-    // Пресеты углов отсутствуют в историческом хранилище — добавляем из content.
+    // Пресеты, добавленные в контент после последней публикации, отсутствуют
+    // в историческом хранилище — добавляем из content (все типы кухни).
     await updateCollection<ModulePreset, number>(
       "module-presets.json",
       (items) => {
         const present = new Set(items.map((item) => `${item.family}:${item.id}`));
         const next = [...items];
         let added = 0;
-        for (const key of ["corner", "wallCorner"] as const) {
+        for (const [key, preset] of Object.entries(KITCHEN_MODULES)) {
           if (present.has(`kitchen:${key}`)) continue;
-          const preset = KITCHEN_MODULES[key];
           next.push({
             id: key,
             family: "kitchen",
@@ -122,6 +122,10 @@ describe.skipIf(!enabled)("live-publish v2", () => {
       "tall",
       "corner",
       "wallCorner",
+      "dishwasher",
+      "washingMachine",
+      "underFridge",
+      "waste",
     ] as const;
     const results: Array<{ type: string; total: number; materials: number }> = [];
     for (const type of types) {

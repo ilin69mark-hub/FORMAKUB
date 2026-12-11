@@ -10,6 +10,8 @@ export interface MaterialTextureSet {
   /** Повтор текстуры для UV faces (1 = 100 см). */
   repeat: [number, number];
   rotationDeg?: number;
+  /** Карта бесшовная: зеркальный тайлинг не нужен. */
+  seamless?: boolean;
 }
 
 const WOOD: MaterialTextureSet = {
@@ -17,6 +19,8 @@ const WOOD: MaterialTextureSet = {
   normalMapUrl: "/textures/materials/wood066-normal.jpg",
   roughnessMapUrl: "/textures/materials/wood066-roughness.jpg",
   repeat: [1.5, 1.5],
+  /* ambientCG Wood066 — бесшовная, зеркалить не нужно. */
+  seamless: true,
 };
 
 const MARBLE_LIGHT: MaterialTextureSet = {
@@ -43,59 +47,63 @@ const WOOD_FINISHES = new Set(["oak", "walnut", "ash"]);
  * Реальные декоры ЛДСП ЛамПлит (Ультрадекор/Kronospan). Для древесных
  * декоров используется цветная карта с сайта; нормали/шероховатость —
  * нейтральные древесные, чтобы не раздувать набор ассетов.
+ *
+ * Тайл 0.36 ≈ 278 см по обеим осям: больше максимальной высоты пенала
+ * (277 см), поэтому граница тайла не попадает внутрь створки/боковины.
+ * Пропорции рисунка сохраняются — повтор одинаковый по X и Y.
  */
 const LAMPLIT_WOOD_TEXTURES: Record<string, MaterialTextureSet> = {
   "lamplit-3025pr": {
     mapUrl: "/textures/materials/lamplit-3025pr.jpg",
-    repeat: [0.5, 0.5],
+    repeat: [0.36, 0.36],
   },
   "lamplit-3356pr": {
     mapUrl: "/textures/materials/lamplit-3356pr.jpg",
-    repeat: [0.5, 0.5],
+    repeat: [0.36, 0.36],
   },
   "lamplit-3354pr": {
     mapUrl: "/textures/materials/lamplit-3354pr.jpg",
-    repeat: [0.5, 0.5],
+    repeat: [0.36, 0.36],
   },
   "lamplit-k003pw": {
     mapUrl: "/textures/materials/lamplit-k003pw.jpg",
-    repeat: [0.5, 0.5],
+    repeat: [0.36, 0.36],
   },
   "lamplit-9459pr": {
     mapUrl: "/textures/materials/lamplit-9459pr.jpg",
-    repeat: [0.5, 0.5],
+    repeat: [0.36, 0.36],
   },
   "lamplit-k001pw": {
     mapUrl: "/textures/materials/lamplit-k001pw.jpg",
-    repeat: [0.5, 0.5],
+    repeat: [0.36, 0.36],
   },
 };
 
 const LAMPLIT_LMDF_TEXTURES: Record<string, MaterialTextureSet> = {
   "lmdf-k001": {
     mapUrl: "/textures/materials/lamplit-k001pw.jpg",
-    repeat: [0.5, 0.5],
+    repeat: [0.36, 0.36],
   },
   "lmdf-k002": {
     mapUrl: "/textures/materials/lamplit-lmdf-k002.jpg",
-    repeat: [0.5, 0.5],
+    repeat: [0.36, 0.36],
   },
   "lmdf-k003": {
     mapUrl: "/textures/materials/lamplit-k003pw.jpg",
-    repeat: [0.5, 0.5],
+    repeat: [0.36, 0.36],
   },
   "lmdf-k004": {
     mapUrl: "/textures/materials/lamplit-lmdf-k004.jpg",
-    repeat: [0.5, 0.5],
+    repeat: [0.36, 0.36],
   },
   /* Те же декоры, что у ЛДСП-корпуса: МДФ-ПВХ с такой же фотокартой. */
   "lmdf-3025pr": {
     mapUrl: "/textures/materials/lamplit-3025pr.jpg",
-    repeat: [0.5, 0.5],
+    repeat: [0.36, 0.36],
   },
   "lmdf-3356pr": {
     mapUrl: "/textures/materials/lamplit-3356pr.jpg",
-    repeat: [0.5, 0.5],
+    repeat: [0.36, 0.36],
   },
 };
 

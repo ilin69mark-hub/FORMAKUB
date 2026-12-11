@@ -16,6 +16,9 @@ describe("материалы ЛамПлит: текстуры", () => {
       "/textures/materials/lamplit-3025pr.jpg",
     );
     expect(sonoma?.normalMapUrl).toBeUndefined();
+    expect(sonoma?.seamless).toBeUndefined();
+    // Тайл 278 см — больше максимальной высоты пенала (277 см).
+    expect(sonoma?.repeat).toEqual([0.36, 0.36]);
     expect(bodyTexture("lamplit-3354pr")?.mapUrl).toBe(
       "/textures/materials/lamplit-3354pr.jpg",
     );
@@ -44,6 +47,8 @@ describe("материалы ЛамПлит: текстуры", () => {
     expect(facadeTexture("mdf_pvc", "lmdf-oak")?.mapUrl).toBe(
       "/textures/materials/wood066-color.jpg",
     );
+    expect(facadeTexture("mdf_pvc", "lmdf-oak")?.seamless).toBe(true);
+    expect(facadeTexture("mdf_pvc", "lmdf-3025pr")?.seamless).toBeUndefined();
     expect(facadeTexture("mdf_pvc", "lmdf-162pe")).toBeNull();
   });
 

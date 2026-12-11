@@ -45,6 +45,7 @@ import {
   HANDLE_EDGE_OFFSET_CM,
   HANDLE_SIDE_INSET_CM,
   bottleAnchor,
+  dishwasherAnchor,
   lowerDoorAnchor,
   upperDoorAnchor,
 } from "@/lib/configurator/handle-placement";
@@ -630,7 +631,12 @@ export function KitchenScene({
             horizontal
             edgeOffsetCm={handleEdgeOffset}
             anchor={{
-              align: rowStart ? "right" : "left",
+              align:
+                module.type === "dishwasher"
+                  ? "center"
+                  : rowStart
+                    ? "right"
+                    : "left",
               edge: "top",
               insetCm: HANDLE_SIDE_INSET_CM,
             }}
@@ -1667,19 +1673,21 @@ export function KitchenScene({
               const hobOvenDrawerFront =
                 hobOvenFront && hobOvenFillOf(module) === "drawer";
               const handleAnchor =
-                module.type === "bottle"
-                  ? bottleAnchor()
-                  : tallLike
-                    ? facade.panels.length > 1
-                      ? /* Две створки пенала: левая — ручка справа, правая —
-                           слева (зеркальная пара, как у тумб). */
-                        lowerDoorAnchor(index, facade.panels.length)
-                      : {
-                          align: pannalHandleAlign,
-                          edge: "top" as const,
-                          insetCm: HANDLE_SIDE_INSET_CM,
-                        }
-                    : lowerDoorAnchor(index, facade.panels.length);
+                module.type === "dishwasher"
+                  ? dishwasherAnchor()
+                  : module.type === "bottle"
+                    ? bottleAnchor()
+                    : tallLike
+                      ? facade.panels.length > 1
+                        ? /* Две створки пенала: левая — ручка справа, правая —
+                             слева (зеркальная пара, как у тумб). */
+                          lowerDoorAnchor(index, facade.panels.length)
+                        : {
+                            align: pannalHandleAlign,
+                            edge: "top" as const,
+                            insetCm: HANDLE_SIDE_INSET_CM,
+                          }
+                      : lowerDoorAnchor(index, facade.panels.length);
               return (
                 <g key={index}>
                   <rect

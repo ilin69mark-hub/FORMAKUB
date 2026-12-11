@@ -1,5 +1,51 @@
 # PROJECT_BACKLOG
 
+## Stage 11 / PRICE-05 — публикация ставок новой техники (2026-12-11)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| PRICE-05-1 | Диагностика | **DONE** | Браузер: «Не удалось рассчитать стоимость. Обновите страницу.» Live preview кухни → 422 `CALCULATION_FAILED`: `Engine v2 input: нет PriceItem "v2.work.dishwasherInstall" (ПММ)`. Шкаф считался (200). Причина — релиз 10.12 добавил 4 работы и 4 типа модулей, но в SQLite оставалась published `price-demo-2026-04` от 03.12 (238 позиций, без `v2.work.dishwasherInstall` / `washingMachineInstall` / `fridgeInstall` / `wasteBinInstall`) и без пресетов `dishwasher` / `washingMachine` / `underFridge` / `waste`; `price()` вызывался даже при нулевом количестве, поэтому падала любая кухня |
+| PRICE-05-2 | Код | **DONE** | `PRICING.version` → `demo-2026-05`; `v2/kitchen.ts` — `workCost()` не запрашивает ставку при количестве 0 (при >0 fail-closed сохранён); `LEGACY_IMPORT_EXCLUDED_IDS` → осиротевшая `v2.work.bracketInstall` (нет в content, сумма из истории); live-publish добавляет все отсутствующие пресеты `KITCHEN_MODULES` и проверяет 4 новых типа; golden-тест обновлён |
+| PRICE-05-3 | Данные | **DONE** | Бэкап `VACUUM INTO /app/data/live-backup-20261211T180616.db`; импорт 9 PriceItem; добавлены 4 пресета; опубликована `price-demo-2026-05` (seq 6, snapshot 247); `price-demo-2026-04` → superseded. Импорт был заблокирован `v2.work.bracketInstall` — закрыт исключением |
+| PRICE-05-4 | Проверка | **DONE** | Live API (`priceVersion` 05, engine 2): легаси-кухня `p0000000` — 200 / **223 800 ₽**, дефолтная кухня — 200 / **214 400 ₽**, dishwasher 40 300, washingMachine 40 300, underFridge 40 100, waste 39 200; `workIds` содержат новые работы. Headless Chrome: `/configurator/kitchen` — **214 400 ₽**, `/configurator/wardrobe` — **125 800 ₽**, текста ошибки нет. `vitest` 185 файлов / 1929 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS. Docker-образ не пересобирался: live-фикс сделан данными, код в репозитории применится при следующей сборке |
+
+---
+
+## Stage 11 / CEILING-MATTE — белый матовый потолок (2026-12-11)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| CEIL-01 | Причина серого | **DONE (диагностика)** | Потолок — `MeshStandardMaterial` `#f4f1ea`: нижняя грань смотрит вниз и получает земляной `HemisphereLight` `#3a322a`, тёмный низ environment и AgX в OutputPass; белый читался серым |
+| CEIL-02 | Материал | **DONE** | `MeshBasicMaterial`, HDR-белый `(2.4, 2.36, 2.3)`, `toneMapped:false`; мягкий `#f7f6f2` после AgX, без спекуляра и env. Стены/плинтус не тронуты |
+| CEIL-03 | Проверка | **DONE** | WebGL 3001: потолок ровный светлый `ceiling-hdr.png`; Docker `formakub-app` пересобран, 3000 отдаёт новую сборку; `docker-ceiling-hdr.png`; полный `vitest` 185 файлов / 1929 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS |
+
+---
+
+## Stage 11 / DISHWASHER-HANDLE — ручка ПММ по центру (2026-12-11)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| DW-01 | Причина | **DONE (диагностика)** | ПММ — одиночная створка нижнего ряда; `lowerDoorAnchor(0,1)` даёт `right`, а 2D-ветка `isFacadeOnlyAppliance` вообще жёстко ставила `rowStart ? right : left`. Отсюда ручка у правого края |
+| DW-02 | Anchor | **DONE** | `dishwasherAnchor()` → `{ align: "center", edge: "top", insetCm: 4 }`; высота остаётся `HANDLE_EDGE_OFFSET_CM` (7,6 см) |
+| DW-03 | 2D/3D | **DONE** | `KitchenScene` (спецветка техники и общий путь) и `axonometric` ставят `center` для `module.type === "dishwasher"`; `bar`/`knob` центрируются, `profile` остаётся полнопрофильной канавкой по ширине |
+| DW-04 | Тесты | **DONE** | `handle-placement.test` — новый anchor; `KitchenScene.render.test` — bar ПММ `x=142.95…156.95`, центр 149.95 при фасаде 120–180; `axonometric.test` — центр ручки = центру корпуса, верх 7,6 см, толщина 1,1 см |
+| DW-05 | Проверка | **DONE** | полный `vitest` 185 файлов / 1929 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS; Docker `formakub-app` пересобран, 3000 отдаёт новую сборку; скриншоты `docker-dw-2d-crop.png`, `docker-dw-3d-left.png` |
+
+---
+
+## Stage 11 / FACADE-TILING — волокно не рвётся внутри створки и боковины (2026-12-11)
+
+| ID | Task | Status | Факт |
+|---|---|---|---|
+| FT-01 | Причина разрыва | **DONE (диагностика)** | Фасад и боковина — по одному quad’у (`axonometric.ts`), «два модуля» — шов мировых UV (`threeAdapter.ts` `uvFor`: 0.01/см). Небесшовные фото и процедурные карты тайлились с `RepeatWrapping`: 2 м у Lamplit, 1 м у процедурных; при `center=0.5` и `repeat=0.5` граница уезжала на 150/350 см и резала одну дверь/боковину |
+| FT-02 | Тайл больше пенала | **DONE** | Lamplit repeat `0.36` (≈278 см) по X/Y; процедурные фасад/корпус/цоколь — тот же тайл. Высота пенала ≤277 см, поэтому горизонтальный шов вне детали |
+| FT-03 | Зеркальный тайлинг | **DONE** | `textureMirrored` в спеке; для небесшовных карт `MirroredRepeatWrapping` (цвет + derived normal). Бесшовный ambientCG Wood066 (`seamless: true`) не зеркалится |
+| FT-04 | Center без поворота | **DONE** | `textureCenterFor`: center `(0,0)` при rotation 0, `(0.5,0.5)` только для поворота (пол/укладка). Убран лишний сдвиг на полтайла |
+| FT-05 | Тесты | **DONE** | `textureTiling.test` (2), `materialTextures.test` (repeat 0.36/seamless), `threeAdapter.test` (зеркало фасад/корпус, пол — нет; repeat 0.36) |
+| FT-06 | Проверка | **DONE** | полный `vitest` 185 файлов / 1926 PASS, 4 skip; `tsc`, `eslint`, `next build` PASS; WebGL 3001: пенал 220 + СВЧ, декоры 3025PR и процедурный — шва внутри двери/боковины нет (скриншоты `after-photo-penal.png`, `after-procedural-penal.png`, `default-*-full.png`); Docker `formakub-app` пересобран, 3000 отдаёт новую сборку (`docker-*-full.png`), нужен hard reload |
+
+---
+
 ## Stage 11 / SUPPORTS-CORNER — вторая нога (2026-12-11)
 
 | ID | Task | Status | Факт |

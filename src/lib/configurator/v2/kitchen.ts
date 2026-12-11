@@ -67,6 +67,21 @@ function price(map: Map<string, number>, id: string, context: string): number {
 }
 
 /**
+ * Стоимость работы по количеству. При нулевом количестве ставка не
+ * запрашивается: отсутствие ещё не опубликованной позиции не должно ломать
+ * расчёт конфигураций, где эта работа не применяется. При количестве > 0
+ * отсутствие ставки остаётся fail-closed.
+ */
+function workCost(
+  map: Map<string, number>,
+  id: string,
+  context: string,
+  count: number,
+): number {
+  return count === 0 ? 0 : count * price(map, id, context);
+}
+
+/**
  * Цена варианта материала: сначала override из `rules.materialPrices`
  * (конкретный декор/цвет), затем базовая ставка материала из снимка.
  */
@@ -1378,16 +1393,20 @@ export function calculateKitchenBreakdownV2(
     handles * price(map, "v2.work.handleInstall", "ручки") +
     pushes * price(map, "v2.work.pushInstall", "push-to-open");
   const equipmentWorks =
-    ovenCount * price(map, "v2.work.ovenInstall", "духовка") +
-    microwaveCount * price(map, "v2.work.microwaveInstall", "СВЧ") +
-    hobCount * price(map, "v2.work.hobInstall", "варочная") +
-    sinkCount * price(map, "v2.work.sinkInstall", "мойка") +
-    hoodCount * price(map, "v2.work.hoodInstall", "вытяжка") +
-    dishwasherCount * price(map, "v2.work.dishwasherInstall", "ПММ") +
-    washingMachineCount *
-      price(map, "v2.work.washingMachineInstall", "стиральная машина") +
-    underFridgeCount * price(map, "v2.work.fridgeInstall", "холодильник") +
-    wasteCount * price(map, "v2.work.wasteBinInstall", "мусорная корзина");
+    workCost(map, "v2.work.ovenInstall", "духовка", ovenCount) +
+    workCost(map, "v2.work.microwaveInstall", "СВЧ", microwaveCount) +
+    workCost(map, "v2.work.hobInstall", "варочная", hobCount) +
+    workCost(map, "v2.work.sinkInstall", "мойка", sinkCount) +
+    workCost(map, "v2.work.hoodInstall", "вытяжка", hoodCount) +
+    workCost(map, "v2.work.dishwasherInstall", "ПММ", dishwasherCount) +
+    workCost(
+      map,
+      "v2.work.washingMachineInstall",
+      "стиральная машина",
+      washingMachineCount,
+    ) +
+    workCost(map, "v2.work.fridgeInstall", "холодильник", underFridgeCount) +
+    workCost(map, "v2.work.wasteBinInstall", "мусорная корзина", wasteCount);
   const finishWorks =
     price(map, "v2.work.packing", "упаковка") +
     price(map, "v2.work.loading", "погрузка") +
